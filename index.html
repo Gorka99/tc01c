@@ -1,0 +1,1228 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TC01C · banco iAP2</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;600;700&display=swap">
+<style>
+/* VOICE: banco de pruebas de taller, frases cortas y directas
+   IDEA: la hoja de un analizador de protocolos junto a la cámara
+   PICTURE: la fila de pasos del saludo y el visor térmico de los datos en bruto
+   COLOUR and TYPE: negro y amarillo Fluke, rampa ironbow como acento; IBM Plex Sans + Plex Mono
+   LAYOUT: una columna en el móvil; dos (acciones | dispositivo y log) en pantallas anchas */
+:root{color-scheme:light dark;--bg:light-dark(#f3f1ea,#0e0e0f);--card:light-dark(#ffffff,#18181a);--ink:light-dark(#141414,#ececec);--mut:light-dark(#5e5e5e,#9e9e9e);--line:light-dark(#e1dccf,#2c2c30);--y:#ffc20e;--ok:light-dark(#137a3f,#4cc47f);--err:light-dark(#c62828,#ff6d6d);--warn:light-dark(#9a5800,#ffb547);--tx:light-dark(#1a56c4,#8ab6ff);--rx:light-dark(#7a2cbf,#d4a8ff);--well:light-dark(#faf8f2,#111113)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+code,.mono,input.mono{font-family:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
+h2{font-size:19px;line-height:1.2;margin:0 0 10px}
+.mut{color:var(--mut)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:#0e0e0f;color:#f2f2f2;padding:18px max(4vw,16px) 0}
+.top .in{max-width:1100px;margin:0 auto}
+.brand{display:inline-block;background:var(--y);color:#141414;font-weight:700;font-size:13px;padding:2px 8px;border-radius:4px}
+.top h1{font-size:clamp(26px,6vw,38px);line-height:1.05;margin:10px 0 6px;text-wrap:balance}
+.top p{margin:0 0 14px;color:#bdbdbd;max-width:62ch}
+.ramp{height:6px;background:linear-gradient(90deg,#00000a,#28086e 18%,#8c148c 38%,#de402e 58%,#f9a01a 78%,#fffae1)}
+.steps{display:flex;flex-wrap:wrap;gap:8px;padding:14px 0 16px}
+.step{flex:none;display:flex;align-items:center;gap:6px;border:1px solid #3a3a3e;border-radius:999px;padding:6px 12px 6px 8px;font-size:14px;color:#cfcfcf}
+.step i{width:18px;height:18px;border-radius:50%;border:2px solid #5a5a5f;display:grid;place-items:center;font-style:normal;font-size:12px;font-weight:700}
+.step[data-st=active]{border-color:var(--y);color:#fff}
+.step[data-st=active] i{border-color:var(--y);animation:pulse 1.1s ease-in-out infinite}
+.step[data-st=ok] i{background:#2fb36a;border-color:#2fb36a;color:#0e0e0f}
+.step[data-st=ok] i::after{content:"✓"}
+.step[data-st=err]{border-color:#ff6d6d}
+.step[data-st=err] i{background:#ff6d6d;border-color:#ff6d6d;color:#0e0e0f}
+.step[data-st=err] i::after{content:"!"}
+@keyframes pulse{50%{box-shadow:0 0 0 5px rgba(255,194,14,.25)}}
+</style>
+<header class="top">
+  <div class="in">
+    <span class="brand">FLUKE iSee TC01C</span>
+    <h1>Banco de pruebas iAP2 para Android</h1>
+    <p>Habla con la cámara por WebUSB haciéndose pasar por un iPhone. El saludo solo identifica y abre la sesión de datos: no toca el firmware.</p>
+    <nav class="steps" aria-label="Progreso">
+      <span class="step" data-step="usb"><i></i>USB</span>
+      <span class="step" data-step="link"><i></i>Enlace</span>
+      <span class="step" data-step="auth"><i></i>Autenticación</span>
+      <span class="step" data-step="ident"><i></i>Identificación</span>
+      <span class="step" data-step="ea"><i></i>Sesión EA</span>
+      <span class="step" data-step="data"><i></i>Datos</span>
+    </nav>
+  </div>
+</header>
+<div class="ramp"></div>
+
+<style>
+main{max-width:1100px;margin:0 auto;padding:8px max(4vw,12px) 40px;display:grid;gap:0 18px}
+@media(min-width:900px){main{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0}
+.btn{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:transparent;color:inherit;font:inherit;font-weight:600;cursor:pointer}
+.btn:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--y);outline-offset:2px}
+.btn.pri{background:var(--y);border-color:var(--y);color:#141414}
+.btn:disabled{opacity:.42;cursor:not-allowed}
+.btn.sm{min-height:38px;padding:0 12px;font-size:14px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.big{width:100%;font-size:18px;min-height:54px}
+#status{margin:12px 0 0;padding:10px 12px;border-radius:10px;background:var(--well);border-left:4px solid var(--mut);font-size:15px}
+#status[data-k=ok]{border-color:var(--ok)}#status[data-k=err]{border-color:var(--err)}#status[data-k=warn]{border-color:var(--warn)}#status[data-k=busy]{border-color:var(--y)}
+.banner{background:light-dark(#fff3cd,#3a2d00);border:1px solid var(--y);border-radius:10px;padding:10px 12px;margin:12px 0 0}
+label{font-size:14px;color:var(--mut);display:block;margin:10px 0 4px}
+input,select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--well);color:inherit;padding:0 10px;width:100%}
+input[type=checkbox]{width:22px;min-height:22px;height:22px;accent-color:var(--y)}
+.chk{display:flex;gap:10px;align-items:center;color:var(--ink);font-size:15px}
+details>summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
+.inline{display:flex;gap:8px;align-items:flex-end}.inline>div{flex:1}
+</style>
+<main>
+<div>
+  <section class="card" aria-labelledby="h-go">
+    <h2 id="h-go">Conectar</h2>
+    <p class="mut" style="margin:0 0 12px">Cierra Info USB, enchufa la cámara y pulsa. En el diálogo elige «Thermal camera FLUKE-TC01C».</p>
+    <button class="btn pri big" id="bAuto">Conectar y presentarse</button>
+    <div class="row" style="margin-top:8px">
+      <button class="btn sm" id="bClose" data-need="dev" disabled>Desconectar</button>
+      <button class="btn sm" id="bRetry" data-need="dev" disabled>Repetir saludo</button>
+    </div>
+    <div id="status" data-k="">Listo. Nada conectado todavía.</div>
+    <div id="banner"></div>
+  </section>
+
+  <style>
+  .kv{width:100%;border-collapse:collapse;font-size:14.5px}
+  .kv th{text-align:left;font-weight:600;color:var(--mut);padding:6px 10px 6px 0;vertical-align:top;width:40%}
+  .kv td{padding:6px 0;overflow-wrap:anywhere}
+  .kv tr+tr>*{border-top:1px solid var(--line)}
+  .ea{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:8px}
+  .ea li{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:var(--well);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+  .ea b{overflow-wrap:anywhere}
+  </style>
+  <section class="card" id="identCard" hidden aria-labelledby="h-id">
+    <h2 id="h-id">Lo que dice ser la cámara</h2>
+    <table class="kv"><tbody id="idt"></tbody></table>
+    <h2 style="margin-top:16px">Protocolos de datos (EA)</h2>
+    <p class="mut" style="margin:0;font-size:14px">El nombre del protocolo suele delatar al fabricante real del módulo térmico.</p>
+    <ul class="ea" id="eal"></ul>
+    <div class="row" style="margin-top:10px"><button class="btn sm" id="bStopEA" disabled>Cerrar sesión EA</button></div>
+  </section>
+
+  <style>
+  .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 10px}
+  @media(min-width:520px){.stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
+  .stat{background:var(--well);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+  .stat b{display:block;font-size:clamp(18px,4.6vw,22px);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .stat span{font-size:13px;color:var(--mut)}
+  .viewer{background:#000;border-radius:10px;overflow:hidden;margin:10px 0 6px;display:grid;place-items:center;min-height:120px}
+  #cv{width:100%;height:auto;image-rendering:pixelated;display:block}
+  #vr{padding:0;min-height:36px;background:transparent;border:0}
+  .hint{font-size:14px;margin:6px 0 0}
+  </style>
+  <section class="card" id="streamCard" hidden aria-labelledby="h-st">
+    <h2 id="h-st">Flujo de datos</h2>
+    <div class="stats">
+      <div class="stat"><b id="sb">0 B</b><span>recibidos</span></div>
+      <div class="stat"><b id="sr">0 B/s</b><span>velocidad</span></div>
+      <div class="stat"><b id="sx">0</b><span>transferencias</span></div>
+      <div class="stat"><b id="sc">0 B</b><span>capturados</span></div>
+    </div>
+    <div class="mut" style="font-size:14px">Tamaños más repetidos: <span id="ssz" class="mono">—</span></div>
+    <p class="hint" id="shint"></p>
+    <div class="viewer"><canvas id="cv" width="256" height="192" aria-label="Visor de datos en bruto"></canvas></div>
+    <div class="mut" id="vinfo" style="font-size:13.5px">El visor pinta los bytes capturados como imagen con la paleta ironbow.</div>
+    <input type="range" id="vr" min="0" max="0" step="2" value="0" aria-label="Desplazamiento dentro de la captura">
+    <div class="grid2">
+      <div><label for="vw">Ancho</label><input id="vw" type="number" inputmode="numeric" value="256"></div>
+      <div><label for="vh">Alto</label><input id="vh" type="number" inputmode="numeric" value="192"></div>
+      <div><label for="vf">Formato</label><select id="vf"><option value="u16le">16 bit little‑endian</option><option value="u16be">16 bit big‑endian</option><option value="u8">8 bit</option></select></div>
+      <div><label for="vo">Desde el byte</label><input id="vo" type="number" inputmode="numeric" value="0"></div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn sm" id="vPrev">− cuadro</button><button class="btn sm" id="vNext">+ cuadro</button>
+      <button class="btn sm" id="vM1">− 1 byte</button><button class="btn sm" id="vP1">+ 1 byte</button>
+      <button class="btn sm" id="vDraw">Pintar</button>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn sm" id="bCapShare">Compartir captura (.bin)</button>
+      <button class="btn sm" id="bCapReset">Vaciar captura</button>
+    </div>
+    <div class="inline" style="margin-top:6px">
+      <div><label for="eaHex">Enviar a la sesión EA (hex)</label><input id="eaHex" class="mono" placeholder="p. ej. 01 02 0A FF" autocomplete="off"></div>
+      <button class="btn sm" id="bEaSend" disabled>Enviar</button>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="h-adv">
+    <details id="adv">
+      <summary id="h-adv">Ajustes y modo experto</summary>
+      <label class="chk"><input type="checkbox" id="oAll"> Mostrar todos los USB al conectar</label>
+      <div class="grid2">
+        <div><label for="oCh">Reto de autenticación</label><select id="oCh"><option value="32">32 B (Auth 3.0)</option><option value="20">20 B (Auth 2.0)</option><option value="0">No mandar reto</option></select></div>
+        <div><label for="oWait">Espera antes del detect (ms)</label><input id="oWait" type="number" inputmode="numeric" value="1500"></div>
+      </div>
+      <label for="oNat">Transporte nativo (interfaz de datos)</label>
+      <select id="oNat"><option value="before">Activarlo antes de abrir la sesión</option><option value="after">Activarlo después de abrir la sesión</option><option value="off">No activarlo (datos por el enlace iAP2)</option></select>
+      <h2 style="margin-top:16px;font-size:16px">Paso a paso</h2>
+      <div class="row">
+        <button class="btn sm" id="mDet" data-need="dev" disabled>Enviar detect</button>
+        <button class="btn sm" id="mSyn" data-need="dev" disabled>Forzar SYN</button>
+        <button class="btn sm" id="mAuth" data-need="link" disabled>Autenticar</button>
+        <button class="btn sm" id="mId" data-need="link" disabled>Identificar</button>
+        <button class="btn sm" id="mReset" data-need="dev" disabled>Reiniciar estado</button>
+      </div>
+      <div class="inline" style="margin-top:6px">
+        <div><label for="mMsg">Mensaje de control a mano (id y parámetros id:hex)</label><input id="mMsg" class="mono" placeholder="EA00 0:01 1:0001" autocomplete="off"></div>
+        <button class="btn sm" id="mMsgSend" data-need="link" disabled>Enviar</button>
+      </div>
+      <div class="inline">
+        <div><label for="mRaw">Bytes crudos a la interfaz iAP2 (hex)</label><input id="mRaw" class="mono" placeholder="FF 55 02 00 EE 10" autocomplete="off"></div>
+        <button class="btn sm" id="mRawSend" data-need="dev" disabled>Enviar</button>
+      </div>
+    </details>
+  </section>
+</div>
+
+<div>
+  <section class="card" id="devCard" aria-labelledby="h-dev">
+    <h2 id="h-dev">Dispositivo USB</h2>
+    <p class="mut" id="devEmpty" style="margin:0">Aparecerá al conectar: identificadores, interfaces y endpoints.</p>
+    <table class="kv"><tbody id="devt"></tbody></table>
+    <div style="overflow-x:auto;margin-top:8px"><table class="kv mono" style="font-size:13px"><tbody id="itft"></tbody></table></div>
+  </section>
+
+  <style>
+  .logbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px}
+  .logbar select{width:auto;min-height:38px;font-size:14px}
+  #log{font:12.5px/1.45 "IBM Plex Mono",ui-monospace,monospace;background:var(--well);border:1px solid var(--line);border-radius:10px;padding:6px 10px;height:min(60vh,560px);overflow:auto}
+  .le{padding:3px 0;border-bottom:1px dashed var(--line);overflow-wrap:anywhere}
+  .le .tm{color:var(--mut)}
+  .le .tg{display:inline-block;min-width:4.2em;font-weight:500}
+  .le .h{display:block;color:var(--mut);font-size:11.5px;padding-left:1.5em}
+  .k-tx .tg{color:var(--tx)}.k-rx .tg{color:var(--rx)}
+  .k-msg-tx .tg,.k-msg-rx .tg{color:var(--ink);font-weight:700}
+  .k-msg-tx,.k-msg-rx{background:light-dark(#fff8dc,#24200f)}
+  .k-warn .tg{color:var(--warn)}.k-err .tg,.k-err{color:var(--err)}.k-ea .tg{color:var(--ok)}
+  #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:#141414;color:#fff;padding:10px 16px;border-radius:999px;font-size:15px;opacity:0;pointer-events:none;transition:opacity .2s}
+  #toast.on{opacity:1}
+  </style>
+  <section class="card" aria-labelledby="h-log">
+    <h2 id="h-log">Registro</h2>
+    <div class="logbar">
+      <select id="logf" aria-label="Filtro del registro"><option value="all">Todo</option><option value="msgs">Mensajes y avisos</option><option value="link">Solo paquetes</option></select>
+      <label class="chk" style="margin:0"><input type="checkbox" id="hideAck" checked> Ocultar ACK</label>
+      <span class="mut" id="logn" style="font-size:13px">0 entradas</span>
+    </div>
+    <div id="log" role="log" aria-live="off"></div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn sm pri" id="bLogShare">Compartir log</button>
+      <button class="btn sm" id="bLogCopy">Copiar</button>
+      <button class="btn sm" id="bLogClear">Limpiar</button>
+    </div>
+    <p class="mut" style="font-size:13.5px;margin:8px 0 0">Si algo falla, comparte el log tal cual: lleva los bytes de cada paquete.</p>
+  </section>
+</div>
+</main>
+<div id="toast" role="status"></div>
+
+<script>
+/*
+ * iap2.js — lado "iPhone" (host) del protocolo iAP2, para hablar con accesorios MFi
+ * como la Fluke iSee TC01C desde WebUSB. Sin dependencias; funciona en navegador y en Node.
+ *
+ * Capas:
+ *   StreamParser      bytes USB -> eventos (detect, paquetes de enlace, basura)
+ *   buildPacket       paquetes de enlace iAP2 (cabecera FF 5A + checksums)
+ *   MessageAssembler  reensambla mensajes de control (40 40 ...) repartidos en varios paquetes
+ *   Iap2Host          máquina de estados: detect -> SYN/ACK -> autenticación -> identificación -> sesión EA
+ */
+(function (root) {
+  'use strict';
+
+  const DETECT = Uint8Array.from([0xFF, 0x55, 0x02, 0x00, 0xEE, 0x10]);
+  const CTRL = { SYN: 0x80, ACK: 0x40, EAK: 0x20, RST: 0x10, SLP: 0x08 };
+  const SESSION_TYPES = { 0: 'control', 1: 'ficheros', 2: 'EA' };
+
+  const MSG = {
+    0xAA00: 'RequestAuthenticationCertificate',
+    0xAA01: 'AuthenticationCertificate',
+    0xAA02: 'RequestAuthenticationChallengeResponse',
+    0xAA03: 'AuthenticationResponse',
+    0xAA04: 'AuthenticationFailed',
+    0xAA05: 'AuthenticationSucceeded',
+    0x1D00: 'StartIdentification',
+    0x1D01: 'IdentificationInformation',
+    0x1D02: 'IdentificationAccepted',
+    0x1D03: 'IdentificationRejected',
+    0x1D05: 'CancelIdentification',
+    0x1D06: 'IdentificationInformationUpdate',
+    0xEA00: 'StartExternalAccessoryProtocolSession',
+    0xEA01: 'StopExternalAccessoryProtocolSession',
+    0xEA02: 'RequestAppLaunch',
+    0xEA03: 'StatusExternalAccessoryProtocolSession',
+    0xAE00: 'StartPowerUpdates',
+    0xAE01: 'PowerUpdate',
+    0xAE02: 'StopPowerUpdates',
+    0xAE03: 'PowerSourceUpdate',
+  };
+
+  const IDENT = {
+    0: 'Nombre', 1: 'Modelo', 2: 'Fabricante', 3: 'Nº de serie', 4: 'Firmware', 5: 'Hardware',
+    6: 'Mensajes que envía', 7: 'Mensajes que acepta', 8: 'Capacidad de dar energía',
+    9: 'Corriente máx. que pide (mA)', 10: 'Protocolo EA', 11: 'AppMatchTeamID',
+    12: 'Idioma actual', 13: 'Idioma soportado', 14: 'Componente serie',
+    15: 'Componente USB device', 16: 'Componente USB host', 17: 'Componente Bluetooth',
+    18: 'Componente HID iAP2', 23: 'Componente USB host HID',
+  };
+
+  // ---------- utilidades ----------
+  const hex2 = (v) => v.toString(16).toUpperCase().padStart(2, '0');
+  const hex4 = (v) => v.toString(16).toUpperCase().padStart(4, '0');
+  function hex(bytes, max = Infinity) {
+    if (!bytes) return '';
+    const n = Math.min(bytes.length, max);
+    let s = '';
+    for (let i = 0; i < n; i++) s += (i ? ' ' : '') + hex2(bytes[i]);
+    if (bytes.length > n) s += ` … (+${bytes.length - n} B)`;
+    return s;
+  }
+  function parseHex(str) {
+    const clean = String(str).replace(/0x/gi, '').replace(/[^0-9a-fA-F]/g, '');
+    if (clean.length % 2) throw new Error('Número impar de dígitos hexadecimales');
+    const out = new Uint8Array(clean.length / 2);
+    for (let i = 0; i < out.length; i++) out[i] = parseInt(clean.substr(i * 2, 2), 16);
+    return out;
+  }
+  function concat(a, b) {
+    const r = new Uint8Array(a.length + b.length);
+    r.set(a, 0); r.set(b, a.length);
+    return r;
+  }
+  function cks(b, start = 0, end = b.length) {
+    let s = 0;
+    for (let i = start; i < end; i++) s = (s + b[i]) & 0xFF;
+    return (0x100 - s) & 0xFF;
+  }
+  const u8 = (v) => Uint8Array.of(v & 0xFF);
+  const u16 = (v) => Uint8Array.of((v >> 8) & 0xFF, v & 0xFF);
+  const utf8z = (s) => concat(new TextEncoder().encode(s), Uint8Array.of(0));
+  function uint(d) { let v = 0; for (const x of d) v = v * 256 + x; return v; }
+  function str(d) {
+    const end = d.length && d[d.length - 1] === 0 ? d.length - 1 : d.length;
+    return new TextDecoder().decode(d.subarray(0, end));
+  }
+  function looksText(d) {
+    if (d.length < 2 || d[d.length - 1] !== 0) return false;
+    for (let i = 0; i < d.length - 1; i++) if (d[i] < 0x20 && d[i] !== 0x09) return false;
+    return true;
+  }
+  const seqAfterOrEq = (a, b) => ((a - b) & 0xFF) < 128; // a >= b en aritmética mod 256
+  function randomBytes(n) {
+    const b = new Uint8Array(n);
+    const c = (typeof crypto !== 'undefined' && crypto.getRandomValues) ? crypto : null;
+    if (c) c.getRandomValues(b); else for (let i = 0; i < n; i++) b[i] = (Math.random() * 256) | 0;
+    return b;
+  }
+
+  // ---------- paquetes de enlace ----------
+  function buildPacket(ctrl, seq, ack, session, payload) {
+    const pl = payload ? payload.length : 0;
+    const len = 9 + (pl ? pl + 1 : 0);
+    const b = new Uint8Array(len);
+    b[0] = 0xFF; b[1] = 0x5A; b[2] = len >> 8; b[3] = len & 0xFF;
+    b[4] = ctrl; b[5] = seq & 0xFF; b[6] = ack & 0xFF; b[7] = session & 0xFF;
+    b[8] = cks(b, 0, 8);
+    if (pl) { b.set(payload, 9); b[len - 1] = cks(b, 9, len - 1); }
+    return b;
+  }
+  function ctrlName(c) {
+    const n = [];
+    for (const k of ['SYN', 'ACK', 'EAK', 'RST', 'SLP']) if (c & CTRL[k]) n.push(k);
+    return n.join('+') || 'DATA';
+  }
+  function parseSyn(p) {
+    const r = {
+      version: p[0], maxOutstanding: p[1], maxRxLen: (p[2] << 8) | p[3],
+      retransTimeout: (p[4] << 8) | p[5], cumAckTimeout: (p[6] << 8) | p[7],
+      maxRetrans: p[8], maxCumAcks: p[9], sessions: [],
+    };
+    for (let i = 10; i + 2 < p.length; i += 3) r.sessions.push({ id: p[i], type: p[i + 1], version: p[i + 2] });
+    return r;
+  }
+  function buildSyn(r) {
+    const b = new Uint8Array(10 + r.sessions.length * 3);
+    b[0] = r.version; b[1] = r.maxOutstanding;
+    b[2] = r.maxRxLen >> 8; b[3] = r.maxRxLen & 0xFF;
+    b[4] = r.retransTimeout >> 8; b[5] = r.retransTimeout & 0xFF;
+    b[6] = r.cumAckTimeout >> 8; b[7] = r.cumAckTimeout & 0xFF;
+    b[8] = r.maxRetrans; b[9] = r.maxCumAcks;
+    r.sessions.forEach((s, i) => { b[10 + i * 3] = s.id; b[11 + i * 3] = s.type; b[12 + i * 3] = s.version; });
+    return b;
+  }
+
+  class StreamParser {
+    constructor() { this.buf = new Uint8Array(0); }
+    push(chunk) {
+      this.buf = this.buf.length ? concat(this.buf, chunk) : Uint8Array.from(chunk);
+      const out = [];
+      const b = this.buf;
+      let i = 0;
+      while (i < b.length) {
+        if (b[i] !== 0xFF) {
+          let j = i;
+          while (j < b.length && b[j] !== 0xFF) j++;
+          out.push({ type: 'junk', bytes: b.slice(i, j) });
+          i = j; continue;
+        }
+        if (i + 1 >= b.length) break;
+        const t = b[i + 1];
+        if (t === 0x55) { // trama estilo iAP1 (el detect es una de ellas)
+          if (i + 3 > b.length) break;
+          let L = b[i + 2], hdr = 3;
+          if (L === 0) { if (i + 5 > b.length) break; L = (b[i + 3] << 8) | b[i + 4]; hdr = 5; }
+          if (L > 4096) { out.push({ type: 'junk', bytes: b.slice(i, i + 1) }); i++; continue; }
+          const total = hdr + L + 1;
+          if (i + total > b.length) break;
+          const pkt = b.slice(i, i + total);
+          const isDetect = total === 6 && pkt.every((v, k) => v === DETECT[k]);
+          out.push({ type: isDetect ? 'detect' : 'iap1', bytes: pkt });
+          i += total; continue;
+        }
+        if (t === 0x5A) {
+          if (i + 9 > b.length) break;
+          const len = (b[i + 2] << 8) | b[i + 3];
+          if (cks(b, i, i + 8) !== b[i + 8] || len < 9 || len === 10) {
+            out.push({ type: 'error', msg: 'cabecera de enlace inválida', bytes: b.slice(i, i + 9) });
+            i++; continue;
+          }
+          if (i + len > b.length) break;
+          const pkt = b.slice(i, i + len);
+          let payload = null, ok = true;
+          if (len > 9) { payload = pkt.slice(9, len - 1); ok = cks(pkt, 9, len - 1) === pkt[len - 1]; }
+          out.push({
+            type: ok ? 'link' : 'error', msg: ok ? undefined : 'checksum de datos incorrecto',
+            ctrl: pkt[4], seq: pkt[5], ack: pkt[6], session: pkt[7], payload, bytes: pkt,
+          });
+          i += len; continue;
+        }
+        out.push({ type: 'junk', bytes: b.slice(i, i + 1) });
+        i++;
+      }
+      this.buf = b.slice(i);
+      return out;
+    }
+  }
+
+  // ---------- mensajes de control ----------
+  function buildMessage(id, params = []) {
+    let len = 6;
+    for (const p of params) len += 4 + p.data.length;
+    const b = new Uint8Array(len);
+    b[0] = 0x40; b[1] = 0x40; b[2] = len >> 8; b[3] = len & 0xFF; b[4] = id >> 8; b[5] = id & 0xFF;
+    let o = 6;
+    for (const p of params) {
+      const l = 4 + p.data.length;
+      b[o] = l >> 8; b[o + 1] = l & 0xFF; b[o + 2] = p.id >> 8; b[o + 3] = p.id & 0xFF;
+      b.set(p.data, o + 4); o += l;
+    }
+    return b;
+  }
+  function parseParams(b, start = 0, end = b.length) {
+    const out = [];
+    let o = start;
+    while (o + 4 <= end) {
+      const l = (b[o] << 8) | b[o + 1];
+      const id = (b[o + 2] << 8) | b[o + 3];
+      if (l < 4 || o + l > end) return null;
+      out.push({ id, data: b.slice(o + 4, o + l) });
+      o += l;
+    }
+    return o === end ? out : null;
+  }
+  class MessageAssembler {
+    constructor() { this.buf = new Uint8Array(0); }
+    push(payload) {
+      this.buf = this.buf.length ? concat(this.buf, payload) : Uint8Array.from(payload);
+      const msgs = [];
+      while (this.buf.length >= 6) {
+        const b = this.buf;
+        if (b[0] !== 0x40 || b[1] !== 0x40) {
+          msgs.push({ error: 'cabecera de mensaje inválida', bytes: b });
+          this.buf = new Uint8Array(0); break;
+        }
+        const len = (b[2] << 8) | b[3];
+        if (len < 6) { msgs.push({ error: 'longitud de mensaje inválida', bytes: b }); this.buf = new Uint8Array(0); break; }
+        if (b.length < len) break;
+        const m = b.slice(0, len);
+        this.buf = b.slice(len);
+        msgs.push({ id: (m[4] << 8) | m[5], params: parseParams(m, 6, len), bytes: m });
+      }
+      return msgs;
+    }
+  }
+
+  function describeValue(d, depth = 0) {
+    if (!d.length) return '(sin datos)';
+    if (looksText(d)) return '"' + str(d) + '"';
+    if (d.length <= 2) return String(uint(d));
+    if (depth < 3) {
+      const sub = parseParams(d);
+      if (sub && sub.length) return '{ ' + sub.map((s) => `${s.id}: ${describeValue(s.data, depth + 1)}`).join(', ') + ' }';
+    }
+    return hex(d, 48);
+  }
+
+  function decodeIdentification(params) {
+    const info = { fields: [], eaProtocols: [] };
+    for (const p of params || []) {
+      const label = IDENT[p.id] || `Parámetro ${p.id}`;
+      if (p.id === 10) {
+        const ea = {};
+        for (const s of parseParams(p.data) || []) {
+          if (s.id === 0) ea.id = uint(s.data);
+          else if (s.id === 1) ea.name = str(s.data);
+          else if (s.id === 2) ea.matchAction = uint(s.data);
+          else if (s.id === 3) ea.nativeTransport = uint(s.data);
+        }
+        info.eaProtocols.push(ea);
+        info.fields.push({ id: p.id, label, value: describeValue(p.data) });
+        continue;
+      }
+      if (p.id === 6 || p.id === 7) {
+        const ids = [];
+        for (let i = 0; i + 1 < p.data.length; i += 2) ids.push((p.data[i] << 8) | p.data[i + 1]);
+        info.fields.push({ id: p.id, label, value: ids.map((x) => hex4(x) + (MSG[x] ? ' ' + MSG[x] : '')).join(', ') });
+        continue;
+      }
+      info.fields.push({ id: p.id, label, value: describeValue(p.data) });
+    }
+    return info;
+  }
+
+  function describeMessage(m) {
+    const name = MSG[m.id] || 'desconocido';
+    if (!m.params) return `${hex4(m.id)} ${name} · parámetros ilegibles`;
+    const ps = m.params.map((p) => {
+      if (p.data.length > 64) return `${p.id}: ${p.data.length} B`;
+      return `${p.id}: ${describeValue(p.data)}`;
+    });
+    return `${hex4(m.id)} ${name}` + (ps.length ? ' · ' + ps.join(' · ') : '');
+  }
+
+  // ---------- host (hace de iPhone) ----------
+  class Iap2Host {
+    constructor({ send, log, on, settings } = {}) {
+      this.send = send || (async () => {});
+      this.logFn = log || (() => {});
+      this.onFn = on || (() => {});
+      this.settings = Object.assign({ challengeLen: 32, skipChallenge: false, defaultRetransMs: 1000 }, settings);
+      this.reset();
+    }
+    reset() {
+      if (this.inflight && this.inflight.timer) clearTimeout(this.inflight.timer);
+      this.parser = new StreamParser();
+      this.state = 'idle';
+      this.link = null;
+      this.sessions = {};
+      this.ctrlSession = null;
+      this.eaLinkSession = null;
+      this.ourSeq = randomBytes(1)[0];
+      this.lastRxSeq = null;
+      this.outQueue = [];
+      this.inflight = null;
+      this.asm = {};
+      this.inbox = [];
+      this.waiters = [];
+      this.stateWaiters = [];
+      this.detectSent = false;
+      this.ident = null;
+      this.cert = null;
+    }
+    log(kind, text, bytes) { this.logFn(kind, text, bytes); }
+    emit(ev, data) { this.onFn(ev, data); }
+    setState(s) {
+      this.state = s;
+      this.emit('state', s);
+      for (const w of this.stateWaiters.slice()) if (w.pred(s)) { this.stateWaiters.splice(this.stateWaiters.indexOf(w), 1); clearTimeout(w.timer); w.res(s); }
+    }
+    waitState(pred, ms, what) {
+      if (pred(this.state)) return Promise.resolve(this.state);
+      return new Promise((res, rej) => {
+        const w = { pred, res };
+        w.timer = setTimeout(() => {
+          this.stateWaiters.splice(this.stateWaiters.indexOf(w), 1);
+          rej(new Error(`Tiempo agotado esperando ${what || 'estado'}`));
+        }, ms);
+        this.stateWaiters.push(w);
+      });
+    }
+    async _write(bytes, label) {
+      this.log('tx', label, bytes);
+      try { await this.send(bytes); }
+      catch (e) { this.log('err', `Fallo al enviar por USB: ${e.message}`); }
+    }
+
+    // --- entrada ---
+    feed(chunk) {
+      for (const ev of this.parser.push(chunk)) {
+        try { this._handle(ev); } catch (e) { this.log('err', 'Error procesando paquete: ' + e.message, ev.bytes); }
+      }
+    }
+    _handle(ev) {
+      if (ev.type === 'detect') {
+        this.log('rx', 'detect iAP2', ev.bytes);
+        if (!this.detectSent) { this.detectSent = true; this._write(DETECT, 'detect (respuesta)'); }
+        if (this.state === 'idle') this.setState('detect');
+        return;
+      }
+      if (ev.type === 'link') return this._onLink(ev);
+      if (ev.type === 'iap1') return this.log('warn', 'Trama iAP1 (no iAP2)', ev.bytes);
+      if (ev.type === 'error') return this.log('err', ev.msg, ev.bytes);
+      this.log('warn', `Bytes sueltos (${ev.bytes.length} B)`, ev.bytes);
+    }
+    _onLink(p) {
+      const { ctrl, seq, ack, session, payload } = p;
+      const kind = payload && !(ctrl & CTRL.SYN) ? 'DATA' : ctrlName(ctrl);
+      this.log('rx', `${kind} seq=${seq} ack=${ack} ses=${session}${payload ? ' ' + payload.length + ' B' : ''}`, p.bytes);
+      if (ctrl & CTRL.RST) { this.log('warn', 'El accesorio ha reiniciado el enlace (RST)'); this.setState('reset'); return; }
+      if (ctrl & CTRL.SYN) {
+        const prm = parseSyn(payload || new Uint8Array(0));
+        this._adoptLink(prm);
+        this.lastRxSeq = seq;
+        if (ctrl & CTRL.ACK) { // respuesta a un SYN nuestro (modo forzado)
+          this._write(buildPacket(CTRL.ACK, this.ourSeq, seq, 0, null), 'ACK (enlace)');
+          this.setState('link');
+        } else {
+          this._write(buildPacket(CTRL.SYN | CTRL.ACK, this.ourSeq, seq, 0, payload), 'SYN+ACK (acepto sus parámetros)');
+          this.setState('syn-ack-sent');
+        }
+        return;
+      }
+      if (ctrl & CTRL.ACK) this._onAck(ack);
+      if (ctrl & CTRL.EAK) this.log('warn', 'EAK: el accesorio pide retransmitir fuera de orden', payload);
+      if (payload && payload.length) {
+        if (this.lastRxSeq !== null && seq === this.lastRxSeq) {
+          this.log('warn', `Paquete repetido seq=${seq}: lo vuelvo a confirmar`);
+          this._sendAck();
+          return;
+        }
+        this.lastRxSeq = seq;
+        this._sendAck();
+        this._onSessionData(session, payload);
+      }
+    }
+    _adoptLink(prm) {
+      this.link = prm;
+      this.sessions = {};
+      for (const s of prm.sessions) this.sessions[s.id] = s;
+      const c = prm.sessions.find((s) => s.type === 0);
+      const e = prm.sessions.find((s) => s.type === 2);
+      this.ctrlSession = c ? c.id : null;
+      this.eaLinkSession = e ? e.id : null;
+      this.emit('linkparams', prm);
+      this.log('info', `Enlace: v${prm.version}, máx ${prm.maxRxLen} B/paquete, ${prm.maxOutstanding} en vuelo, retransmisión ${prm.retransTimeout} ms, sesiones ` +
+        prm.sessions.map((s) => `${s.id}=${SESSION_TYPES[s.type] || 'tipo ' + s.type}`).join(', '));
+    }
+    _onAck(ackNum) {
+      if (this.state === 'syn-ack-sent' && ackNum === this.ourSeq) { this.setState('link'); }
+      const it = this.inflight;
+      if (it && seqAfterOrEq(ackNum, it.seq)) {
+        clearTimeout(it.timer);
+        this.inflight = null;
+        it.res();
+        this._pump();
+      }
+    }
+    _sendAck() {
+      this._write(buildPacket(CTRL.ACK, this.ourSeq, this.lastRxSeq, 0, null), `ACK ${this.lastRxSeq}`);
+    }
+    _onSessionData(session, payload) {
+      const s = this.sessions[session];
+      if (!s) { this.log('warn', `Datos en sesión desconocida ${session}`, payload); return; }
+      if (s.type === 0) {
+        const asm = this.asm[session] || (this.asm[session] = new MessageAssembler());
+        for (const m of asm.push(payload)) {
+          if (m.error) { this.log('err', m.error, m.bytes); continue; }
+          this._onMessage(m);
+        }
+      } else if (s.type === 2) {
+        const eaId = (payload[0] << 8) | payload[1];
+        this.emit('eadata', { eaId, data: payload.slice(2), via: 'iap2' });
+      } else {
+        this.log('info', `Datos en sesión de ficheros (${payload.length} B)`, payload);
+      }
+    }
+    _onMessage(m) {
+      this.log('msg-rx', describeMessage(m), m.bytes);
+      this.emit('message', m);
+      const i = this.waiters.findIndex((w) => w.id === m.id);
+      if (i >= 0) { const w = this.waiters.splice(i, 1)[0]; clearTimeout(w.timer); w.res(m); }
+      else this.inbox.push(m);
+    }
+    waitMessage(id, ms) {
+      const i = this.inbox.findIndex((m) => m.id === id);
+      if (i >= 0) return Promise.resolve(this.inbox.splice(i, 1)[0]);
+      return new Promise((res, rej) => {
+        const w = { id, res };
+        w.timer = setTimeout(() => {
+          this.waiters.splice(this.waiters.indexOf(w), 1);
+          rej(new Error(`Tiempo agotado esperando ${MSG[id] || hex4(id)}`));
+        }, ms);
+        this.waiters.push(w);
+      });
+    }
+
+    // --- salida ---
+    sendData(session, payload) {
+      return new Promise((res, rej) => {
+        this.outQueue.push({ session, payload, res, rej, tries: 0 });
+        this._pump();
+      });
+    }
+    _pump() {
+      if (this.inflight || !this.outQueue.length) return;
+      const it = this.outQueue.shift();
+      this.ourSeq = (this.ourSeq + 1) & 0xFF;
+      it.seq = this.ourSeq;
+      this.inflight = it;
+      this._tx(it);
+    }
+    _tx(it) {
+      it.tries++;
+      const pkt = buildPacket(CTRL.ACK, it.seq, this.lastRxSeq === null ? 0 : this.lastRxSeq, it.session, it.payload);
+      this._write(pkt, `DATA seq=${it.seq} ses=${it.session}${it.tries > 1 ? ' (reintento ' + (it.tries - 1) + ')' : ''}`);
+      const ms = Math.max(200, (this.link && this.link.retransTimeout) || this.settings.defaultRetransMs);
+      const maxTries = 1 + Math.max(3, (this.link && this.link.maxRetrans) || 5);
+      it.timer = setTimeout(() => {
+        if (this.inflight !== it) return;
+        if (it.tries >= maxTries) {
+          this.inflight = null;
+          this.log('err', `Sin ACK tras ${it.tries} envíos (seq=${it.seq})`);
+          it.rej(new Error('El accesorio no confirma los paquetes'));
+          this._pump();
+        } else this._tx(it);
+      }, ms);
+    }
+    sendControl(id, params = []) {
+      if (this.ctrlSession === null) return Promise.reject(new Error('No hay sesión de control: el enlace no está establecido'));
+      const m = buildMessage(id, params);
+      this.log('msg-tx', describeMessage({ id, params }), m);
+      return this.sendData(this.ctrlSession, m);
+    }
+    sendDetect() { this.detectSent = true; return this._write(DETECT, 'detect iAP2'); }
+    forceSyn() {
+      const prm = {
+        version: 1, maxOutstanding: 4, maxRxLen: 4096, retransTimeout: 1000, cumAckTimeout: 50,
+        maxRetrans: 10, maxCumAcks: 3,
+        sessions: [{ id: 10, type: 0, version: 1 }, { id: 11, type: 2, version: 1 }],
+      };
+      return this._write(buildPacket(CTRL.SYN, this.ourSeq, 0, 0, buildSyn(prm)), 'SYN (forzado)');
+    }
+
+    // --- secuencias ---
+    async authenticate() {
+      this.setState('auth');
+      const pCert = this.waitMessage(0xAA01, 8000);
+      await this.sendControl(0xAA00);
+      const cert = await pCert;
+      this.cert = cert.params && cert.params[0] ? cert.params[0].data : null;
+      this.log('info', `Certificado MFi recibido (${this.cert ? this.cert.length : 0} B)`);
+      if (!this.settings.skipChallenge) {
+        const pResp = this.waitMessage(0xAA03, 8000);
+        await this.sendControl(0xAA02, [{ id: 0, data: randomBytes(this.settings.challengeLen) }]);
+        const resp = await pResp;
+        const r = resp.params && resp.params[0] ? resp.params[0].data : null;
+        this.log('info', `Firma del reto recibida (${r ? r.length : 0} B). No la verificamos: la damos por buena.`);
+      }
+      await this.sendControl(0xAA05);
+      this.setState('authed');
+    }
+    async identify() {
+      this.setState('ident');
+      const pId = this.waitMessage(0x1D01, 8000);
+      await this.sendControl(0x1D00);
+      const m = await pId;
+      this.ident = decodeIdentification(m.params);
+      this.emit('ident', this.ident);
+      await this.sendControl(0x1D02);
+      this.setState('ready');
+      return this.ident;
+    }
+    async autoConnect({ detectWait = 1500, linkWait = 5000 } = {}) {
+      const early = (s) => s !== 'idle';
+      try {
+        await this.waitState(early, detectWait, 'al accesorio');
+      } catch (_) {
+        this.log('info', 'El accesorio no ha hablado primero: le mando el detect');
+        await this.sendDetect();
+      }
+      await this.waitState((s) => s === 'link', linkWait, 'el SYN del accesorio');
+      await this.authenticate();
+      return this.identify();
+    }
+    async startEA(protocolId, eaSessionId = 1) {
+      await this.sendControl(0xEA00, [{ id: 0, data: u8(protocolId) }, { id: 1, data: u16(eaSessionId) }]);
+      this.setState('ea');
+    }
+    async stopEA(eaSessionId = 1) {
+      await this.sendControl(0xEA01, [{ id: 0, data: u16(eaSessionId) }]);
+      this.setState('ready');
+    }
+    sendEAoverLink(eaSessionId, data) {
+      if (this.eaLinkSession === null) return Promise.reject(new Error('El enlace no tiene sesión EA'));
+      return this.sendData(this.eaLinkSession, concat(u16(eaSessionId), data));
+    }
+  }
+
+  // Formato de texto para mensajes a mano: "EA00 0:01 1:0001"  (id + parámetros id:hex)
+  function parseMessageSpec(spec) {
+    const toks = String(spec).trim().split(/\s+/).filter(Boolean);
+    if (!toks.length) throw new Error('Escribe al menos el id del mensaje');
+    const id = parseInt(toks[0].replace(/^0x/i, ''), 16);
+    if (!(id >= 0 && id <= 0xFFFF)) throw new Error('Id de mensaje inválido');
+    const params = toks.slice(1).map((t) => {
+      const [pid, data = ''] = t.split(':');
+      const n = parseInt(pid, 10);
+      if (!(n >= 0 && n <= 0xFFFF)) throw new Error(`Parámetro inválido: ${t}`);
+      return { id: n, data: data ? parseHex(data) : new Uint8Array(0) };
+    });
+    return { id, params };
+  }
+
+  const api = {
+    DETECT, CTRL, MSG, IDENT, SESSION_TYPES,
+    hex, hex2, hex4, parseHex, concat, cks, u8, u16, utf8z, uint, str,
+    buildPacket, parseSyn, buildSyn, ctrlName, StreamParser,
+    buildMessage, parseParams, MessageAssembler, decodeIdentification, describeMessage, describeValue,
+    parseMessageSpec, Iap2Host,
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.IAP2 = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);
+
+</script>
+<script>
+{
+const I = window.IAP2;
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const VID = 0x0F7E;
+const TAG = { tx: 'TX', rx: 'RX', 'msg-tx': 'MSG→', 'msg-rx': 'MSG←', info: 'INFO', warn: 'AVISO', err: 'ERROR', ea: 'EA' };
+
+const S = {
+  dev: null, iap: null, ea: null, host: null, busy: false, loops: {}, eaOpen: false, eaClaimed: false, eaSid: 1,
+  cap: new Uint8Array(4 * 1024 * 1024), capLen: 0, logs: [], devDesc: '',
+  st: null,
+};
+function load() { try { return JSON.parse(localStorage.getItem('tc01c-ajustes') || '{}'); } catch (_) { return {}; } }
+const settings = Object.assign({ showAll: false, challenge: '32', wait: 1500, native: 'before' }, load());
+function save() { try { localStorage.setItem('tc01c-ajustes', JSON.stringify(settings)); } catch (_) {} }
+
+// ---------- registro ----------
+function log(kind, text, bytes) {
+  S.logs.push({ t: new Date(), kind, text, bytes: bytes ? bytes.slice(0, 2048) : null, n: bytes ? bytes.length : 0 });
+  if (S.logs.length > 8000) S.logs.splice(0, 1000);
+  scheduleLog();
+}
+const pad = (n, w = 2) => String(n).padStart(w, '0');
+const fmtT = (d) => `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad(d.getMilliseconds(), 3)}`;
+let logQueued = false;
+function scheduleLog() { if (!logQueued) { logQueued = true; requestAnimationFrame(renderLog); } }
+function logFilter(e) {
+  const f = $('#logf').value;
+  if ($('#hideAck').checked && /^ACK/.test(e.text)) return false;
+  if (f === 'msgs') return !['tx', 'rx'].includes(e.kind);
+  if (f === 'link') return ['tx', 'rx'].includes(e.kind);
+  return true;
+}
+function renderLog() {
+  logQueued = false;
+  const box = $('#log');
+  const stick = box.scrollTop + box.clientHeight >= box.scrollHeight - 40;
+  const list = S.logs.filter(logFilter).slice(-300);
+  box.innerHTML = list.map((e) => `<div class="le k-${e.kind}"><span class="tm">${fmtT(e.t)}</span> <span class="tg">${TAG[e.kind] || e.kind}</span> ${esc(e.text)}` +
+    (e.bytes && e.bytes.length ? `<span class="h">${esc(I.hex(e.bytes, 64))}</span>` : '') + '</div>').join('');
+  if (stick) box.scrollTop = box.scrollHeight;
+  $('#logn').textContent = `${S.logs.length} entradas`;
+}
+function logText() {
+  const head = [`TC01C · banco iAP2 · ${new Date().toLocaleString('es-ES')}`, navigator.userAgent, S.devDesc, ''];
+  return head.concat(S.logs.map((e) => `[${fmtT(e.t)}] ${(TAG[e.kind] || e.kind).padEnd(6)} ${e.text}` +
+    (e.bytes && e.bytes.length ? `\n               ${I.hex(e.bytes, 1024)}${e.n > e.bytes.length ? ` [total ${e.n} B]` : ''}` : ''))).join('\n');
+}
+function toast(t) { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove('on'), 1800); }
+function status(text, k = '') { const el = $('#status'); el.textContent = text; el.dataset.k = k; }
+async function shareOrDownload(name, data, type) {
+  const blob = new Blob([data], { type });
+  try {
+    const file = new File([blob], name, { type });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) { await navigator.share({ files: [file], title: name }); return; }
+  } catch (e) { if (e.name === 'AbortError') return; }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 3000);
+}
+
+// ---------- pasos y botones ----------
+const stepEl = (k) => document.querySelector(`[data-step="${k}"]`);
+function setStep(k, st) { stepEl(k).dataset.st = st; }
+function resetSteps(from = 'usb') {
+  const order = ['usb', 'link', 'auth', 'ident', 'ea', 'data'];
+  for (const k of order.slice(order.indexOf(from))) setStep(k, '');
+}
+function failActive() { const a = document.querySelector('.step[data-st=active]'); if (a) a.dataset.st = 'err'; }
+function refresh() {
+  const hasLink = !!(S.host && S.host.ctrlSession !== null && ['link', 'auth', 'authed', 'ident', 'ready', 'ea'].includes(S.host.state));
+  $('#bAuto').disabled = S.busy;
+  for (const b of document.querySelectorAll('[data-need=dev]')) b.disabled = S.busy || !S.dev;
+  for (const b of document.querySelectorAll('[data-need=link]')) b.disabled = S.busy || !hasLink;
+  for (const b of document.querySelectorAll('[data-ea]')) b.disabled = S.busy || !hasLink || S.eaOpen;
+  $('#bStopEA').disabled = S.busy || !S.eaOpen;
+  $('#bEaSend').disabled = !S.eaOpen;
+}
+function busy(v) { S.busy = v; refresh(); }
+
+// ---------- USB ----------
+function findInterfaces(dev) {
+  let iap = null, ea = null, any = null;
+  for (const itf of dev.configuration.interfaces) {
+    for (const alt of itf.alternates) {
+      const i = alt.endpoints.find((e) => e.direction === 'in' && e.type === 'bulk');
+      const o = alt.endpoints.find((e) => e.direction === 'out' && e.type === 'bulk');
+      if (!i || !o) continue;
+      const d = { ifn: itf.interfaceNumber, alt: alt.alternateSetting, inEp: i.endpointNumber, outEp: o.endpointNumber, psz: i.packetSize || 512 };
+      if (alt.interfaceClass === 0xFF && alt.interfaceSubclass === 0xF0 && alt.interfaceProtocol === 0x00 && !iap) iap = d;
+      else if (alt.interfaceClass === 0xFF && alt.interfaceSubclass === 0xF0 && alt.interfaceProtocol === 0x01 && !ea) ea = d;
+      else if (!any) any = d;
+    }
+  }
+  if (!iap && any) { iap = any; log('warn', 'No hay interfaz FF/F0/00: uso la primera con endpoints bulk'); }
+  return { iap, ea };
+}
+const h2 = (v) => '0x' + I.hex2(v);
+function renderDevice(dev) {
+  const psz = S.iap ? S.iap.psz : 0;
+  const speed = psz >= 512 ? 'alta velocidad (480 Mbit/s)' : psz ? 'velocidad completa (12 Mbit/s)' : '—';
+  const rows = [
+    ['Producto', dev.productName || '—'], ['Fabricante', dev.manufacturerName || '—'],
+    ['VID:PID', `0x${I.hex4(dev.vendorId)}:0x${I.hex4(dev.productId)}`],
+    ['Nº de serie', dev.serialNumber || '—'], ['USB', `${dev.usbVersionMajor}.${pad(dev.usbVersionMinor)} · clase ${h2(dev.deviceClass)}/${h2(dev.deviceSubclass)}/${h2(dev.deviceProtocol)}`],
+    ['Velocidad deducida', speed],
+  ];
+  $('#devEmpty').hidden = true;
+  $('#devt').innerHTML = rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('') + '<tr><th>Enlace iAP2</th><td id="linkp">—</td></tr>';
+  const it = [];
+  for (const itf of dev.configuration.interfaces) for (const a of itf.alternates) {
+    const eps = a.endpoints.map((e) => `${e.direction === 'in' ? 'IN' : 'OUT'} ${e.endpointNumber} ${e.type} ${e.packetSize}`).join(' · ') || 'sin endpoints';
+    it.push(`<tr><th>If ${itf.interfaceNumber}.${a.alternateSetting}</th><td>${h2(a.interfaceClass)}/${h2(a.interfaceSubclass)}/${h2(a.interfaceProtocol)}${a.interfaceName ? ' «' + esc(a.interfaceName) + '»' : ''}<br>${esc(eps)}</td></tr>`);
+  }
+  $('#itft').innerHTML = it.join('');
+  S.devDesc = `${dev.manufacturerName} ${dev.productName} ${I.hex4(dev.vendorId)}:${I.hex4(dev.productId)} · ` +
+    [...dev.configuration.interfaces].flatMap((itf) => itf.alternates.map((a) => `${itf.interfaceNumber}.${a.alternateSetting}=${I.hex2(a.interfaceClass)}/${I.hex2(a.interfaceSubclass)}/${I.hex2(a.interfaceProtocol)}[${a.endpoints.map((e) => (e.direction === 'in' ? 'i' : 'o') + e.endpointNumber + ':' + e.packetSize).join(',')}]`)).join(' ');
+}
+async function readLoop(key, ep, size, onData) {
+  if (S.loops[key]) return;
+  S.loops[key] = true;
+  try {
+    while (S.loops[key] && S.dev && S.dev.opened) {
+      let r;
+      try { r = await S.dev.transferIn(ep, size); }
+      catch (e) { if (S.loops[key]) log('err', `Lectura ${key} cortada: ${e.message}`); break; }
+      if (r.status === 'ok' && r.data && r.data.byteLength) onData(new Uint8Array(r.data.buffer.slice(r.data.byteOffset, r.data.byteOffset + r.data.byteLength)));
+      else if (r.status === 'stall') { log('warn', `Endpoint ${ep} bloqueado (stall): lo libero`); try { await S.dev.clearHalt('in', ep); } catch (_) {} }
+      else if (r.status === 'babble') log('warn', `Endpoint ${ep}: el dispositivo mandó más de lo pedido`);
+    }
+  } finally { S.loops[key] = false; }
+}
+function makeHost() {
+  S.host = new I.Iap2Host({
+    send: async (b) => {
+      const r = await S.dev.transferOut(S.iap.outEp, b);
+      if (r.status !== 'ok') throw new Error('transferOut ' + r.status);
+    },
+    log,
+    on: onHost,
+    settings: hostSettings(),
+  });
+}
+function hostSettings() { return { challengeLen: +settings.challenge || 32, skipChallenge: settings.challenge === '0' }; }
+function onHost(ev, d) {
+  if (ev === 'state') {
+    if (d === 'detect' || d === 'syn-ack-sent') setStep('link', 'active');
+    else if (d === 'link') setStep('link', 'ok');
+    else if (d === 'auth') setStep('auth', 'active');
+    else if (d === 'authed') setStep('auth', 'ok');
+    else if (d === 'ident') setStep('ident', 'active');
+    else if (d === 'ready') { setStep('ident', 'ok'); if (!S.eaOpen) setStep('ea', ''); }
+    else if (d === 'ea') setStep('ea', 'ok');
+    else if (d === 'reset') { setStep('link', 'err'); status('La cámara ha reiniciado el enlace (RST). Pulsa «Repetir saludo».', 'warn'); }
+    refresh();
+  } else if (ev === 'linkparams') {
+    const el = $('#linkp');
+    if (el) el.textContent = `máx ${d.maxRxLen} B · ${d.maxOutstanding} en vuelo · sesiones ${d.sessions.map((s) => s.id + '=' + (I.SESSION_TYPES[s.type] || s.type)).join(', ')}`;
+  } else if (ev === 'ident') renderIdent(d);
+  else if (ev === 'eadata') onEaData(d.data, 'enlace iAP2');
+}
+async function openDevice(dev) {
+  setStep('usb', 'active');
+  if (!dev.opened) await dev.open();
+  if (dev.configuration === null) await dev.selectConfiguration(1);
+  S.dev = dev;
+  const f = findInterfaces(dev);
+  S.iap = f.iap; S.ea = f.ea; S.eaClaimed = false;
+  renderDevice(dev);
+  if (!S.iap) throw new Error('No encuentro ninguna interfaz con endpoints bulk de entrada y salida.');
+  try { await dev.claimInterface(S.iap.ifn); }
+  catch (e) { throw new Error(`No puedo reservar la interfaz iAP2. Cierra Info USB u otra app que use la cámara, desenchúfala y vuelve a enchufarla. (${e.message})`); }
+  makeHost();
+  readLoop('iap2', S.iap.inEp, S.iap.psz, (b) => S.host.feed(b));
+  setStep('usb', 'ok');
+  log('info', `USB abierto · iAP2 en interfaz ${S.iap.ifn} (IN ${S.iap.inEp}, OUT ${S.iap.outEp}, ${S.iap.psz} B)` +
+    (S.ea ? ` · transporte nativo en interfaz ${S.ea.ifn}.${S.ea.alt} (IN ${S.ea.inEp}, OUT ${S.ea.outEp})` : ' · sin transporte nativo'));
+  refresh();
+}
+async function connectUsb() {
+  if (!navigator.usb) throw new Error('Este navegador no tiene WebUSB. Usa Chrome en Android y abre la página por https://');
+  const known = (await navigator.usb.getDevices()).find((d) => d.vendorId === VID);
+  if (known) { log('info', 'Uso la cámara que ya habías autorizado'); return openDevice(known); }
+  let dev;
+  try { dev = await navigator.usb.requestDevice({ filters: settings.showAll ? [] : [{ vendorId: VID }] }); }
+  catch (e) {
+    if (e.name === 'NotFoundError') throw new Error('No has elegido ningún dispositivo. Si la cámara no sale en la lista, desenchúfala y enchúfala, o marca «Mostrar todos los USB» en Ajustes.');
+    throw e;
+  }
+  return openDevice(dev);
+}
+async function greet() {
+  status('Saludando a la cámara…', 'busy');
+  resetSteps('link');
+  const ident = await S.host.autoConnect({ detectWait: Math.max(200, +settings.wait || 1500), linkWait: 5000 });
+  status(ident.eaProtocols.length ? 'Identificada. Abre la sesión del protocolo EA para pedir datos.' : 'Identificada, pero no declara protocolos EA.', 'ok');
+}
+async function runAuto() {
+  busy(true);
+  try {
+    if (!S.dev) { status('Abriendo USB…', 'busy'); await connectUsb(); }
+    await greet();
+  } catch (e) { failActive(); status(e.message, 'err'); log('err', e.message); }
+  finally { busy(false); }
+}
+async function retry() {
+  busy(true);
+  try {
+    await closeEA(true);
+    S.host.reset(); S.host.settings = Object.assign(S.host.settings, hostSettings());
+    await greet();
+  } catch (e) { failActive(); status(e.message, 'err'); log('err', e.message); }
+  finally { busy(false); }
+}
+async function disconnect(gone) {
+  S.loops = {}; S.eaOpen = false;
+  const d = S.dev; S.dev = null;
+  if (d && !gone) { try { await d.close(); } catch (_) {} }
+  resetSteps(); refresh();
+  status(gone ? 'Cámara desenchufada.' : 'Desconectado.', gone ? 'warn' : '');
+  log('info', gone ? 'Cámara desenchufada' : 'USB cerrado');
+}
+
+// ---------- identificación y sesión EA ----------
+function renderIdent(info) {
+  $('#identCard').hidden = false;
+  $('#idt').innerHTML = info.fields.filter((f) => f.id !== 10).map((f) => `<tr><th>${esc(f.label)}</th><td>${esc(f.value.replace(/^"(.*)"$/, '$1'))}</td></tr>`).join('');
+  S.eaList = info.eaProtocols;
+  $('#eal').innerHTML = info.eaProtocols.map((p, i) => `<li><div><b>${esc(p.name || '(sin nombre)')}</b><br><span class="mut" style="font-size:14px">id ${esc(p.id)}${p.nativeTransport !== undefined ? ' · transporte nativo ' + esc(p.nativeTransport) : ''}</span></div><button class="btn sm pri" data-ea="${i}">Abrir sesión</button></li>`).join('') ||
+    '<li class="mut">No declara ningún protocolo EA.</li>';
+  log('info', 'Identificación: ' + info.fields.map((f) => `${f.label}=${f.value}`).join(' · '));
+  refresh();
+}
+async function enableNative() {
+  if (!S.eaClaimed) { await S.dev.claimInterface(S.ea.ifn); S.eaClaimed = true; }
+  await S.dev.selectAlternateInterface(S.ea.ifn, S.ea.alt);
+  readLoop('ea', S.ea.inEp, 65536, (b) => onEaData(b, 'transporte nativo'));
+  log('info', `Transporte nativo activo: interfaz ${S.ea.ifn}, alterno ${S.ea.alt}`);
+}
+async function openEA(p) {
+  busy(true);
+  try {
+    setStep('ea', 'active'); setStep('data', '');
+    resetStats();
+    $('#streamCard').hidden = false;
+    const nat = S.ea && settings.native !== 'off';
+    if (nat && settings.native === 'before') await enableNative();
+    await S.host.startEA(p.id, S.eaSid);
+    if (nat && settings.native === 'after') await enableNative();
+    S.eaOpen = true;
+    status(`Sesión abierta con ${p.name || 'el protocolo ' + p.id}. Esperando datos…`, 'busy');
+    setTimeout(() => {
+      if (S.eaOpen && S.st.bytes === 0) {
+        status('Sesión abierta, pero no llegan datos. Puede que la cámara espere un comando: comparte el log y lo vemos.', 'warn');
+        log('warn', 'Sin datos 4 s después de abrir la sesión EA');
+      }
+    }, 4000);
+  } catch (e) { failActive(); status(e.message, 'err'); log('err', e.message); }
+  finally { busy(false); }
+}
+async function closeEA(quiet) {
+  if (!S.eaOpen) return;
+  S.eaOpen = false;
+  try { await S.host.stopEA(S.eaSid); } catch (e) { if (!quiet) log('warn', 'No se pudo cerrar la sesión EA: ' + e.message); }
+  S.loops.ea = false;
+  if (S.ea && S.eaClaimed) { try { await S.dev.selectAlternateInterface(S.ea.ifn, 0); } catch (_) {} }
+  setStep('ea', ''); setStep('data', '');
+  refresh();
+}
+async function sendEA() {
+  try {
+    const b = I.parseHex($('#eaHex').value);
+    if (!b.length) return;
+    if (S.loops.ea && S.ea) {
+      log('tx', `EA nativo ${b.length} B`, b);
+      const r = await S.dev.transferOut(S.ea.outEp, b);
+      if (r.status !== 'ok') throw new Error('transferOut ' + r.status);
+    } else {
+      log('tx', `EA por el enlace ${b.length} B`, b);
+      await S.host.sendEAoverLink(S.eaSid, b);
+    }
+    toast('Enviado');
+  } catch (e) { status(e.message, 'err'); log('err', e.message); }
+}
+
+// ---------- flujo ----------
+function resetStats() { S.st = { bytes: 0, xfers: 0, sizes: new Map(), t0: 0, lastT: 0, lastB: 0, lastX: 0, rate: 0, xrate: 0, nextSum: 2000 }; renderStats(); }
+const nf = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 });
+function fmtB(n) { return n < 1024 ? `${Math.round(n)} B` : n < 1048576 ? `${nf.format(n / 1024)} KB` : `${nf.format(n / 1048576)} MB`; }
+function onEaData(b, via) {
+  const st = S.st;
+  if (!st) return;
+  if (!st.t0) { st.t0 = performance.now(); setStep('data', 'ok'); status(`¡Llegan datos por ${via}!`, 'ok'); }
+  st.bytes += b.length; st.xfers++;
+  st.sizes.set(b.length, (st.sizes.get(b.length) || 0) + 1);
+  if (st.xfers <= 4) log('ea', `Transferencia ${st.xfers} por ${via}: ${b.length} B`, b.slice(0, 256));
+  if (S.capLen < S.cap.length) { const n = Math.min(b.length, S.cap.length - S.capLen); S.cap.set(b.subarray(0, n), S.capLen); S.capLen += n; }
+}
+function renderStats() {
+  const st = S.st;
+  if (!st) return;
+  const now = performance.now();
+  if (!st.lastT) st.lastT = now;
+  const dt = (now - st.lastT) / 1000;
+  if (dt >= 1) { st.rate = (st.bytes - st.lastB) / dt; st.xrate = (st.xfers - st.lastX) / dt; st.lastT = now; st.lastB = st.bytes; st.lastX = st.xfers; }
+  $('#sb').textContent = fmtB(st.bytes); $('#sr').textContent = fmtB(st.rate) + '/s';
+  $('#sx').textContent = st.xfers.toLocaleString('es-ES'); $('#sc').textContent = fmtB(S.capLen);
+  const top = [...st.sizes.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
+  $('#ssz').textContent = top.length ? top.map(([s, c]) => `${s.toLocaleString('es-ES')} B ×${c}`).join(' · ') : '—';
+  const fr = 256 * 192 * 2, hit = top.find(([s]) => s >= fr && s <= fr + 8192);
+  $('#shint').textContent = hit ? `Las transferencias de ${hit[0].toLocaleString('es-ES')} B encajan con un cuadro de 256×192 a 16 bit (${fr.toLocaleString('es-ES')} B) más ${hit[0] - fr} B de cabecera.` : '';
+  if (st.t0 && now - st.t0 >= st.nextSum) {
+    log('ea', `Resumen: ${fmtB(st.rate)}/s · ${nf.format(st.xrate)} transferencias/s · total ${fmtB(st.bytes)} · tamaños ${$('#ssz').textContent}`);
+    st.nextSum = st.nextSum < 10000 ? st.nextSum * 2.5 : st.nextSum + 30000;
+  }
+}
+setInterval(() => { if (S.st && (S.eaOpen || S.st.bytes)) renderStats(); }, 500);
+
+// ---------- visor ----------
+const LUT = (() => {
+  const stops = [[0, [0, 0, 10]], [0.18, [40, 8, 110]], [0.38, [140, 20, 140]], [0.58, [222, 64, 46]], [0.78, [249, 160, 26]], [1, [255, 250, 225]]];
+  const lut = new Uint8Array(768);
+  for (let i = 0; i < 256; i++) {
+    const t = i / 255; let k = 0;
+    while (k < stops.length - 2 && t > stops[k + 1][0]) k++;
+    const [t0, c0] = stops[k], [t1, c1] = stops[k + 1], u = (t - t0) / (t1 - t0);
+    for (let j = 0; j < 3; j++) lut[i * 3 + j] = Math.round(c0[j] + (c1[j] - c0[j]) * u);
+  }
+  return lut;
+})();
+const int = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(+v || 0)));
+function geom() { const W = int($('#vw').value, 4, 4096), H = int($('#vh').value, 1, 4096), f = $('#vf').value, bpp = f === 'u8' ? 1 : 2; return { W, H, f, bpp, need: W * H * bpp }; }
+function drawFrame() {
+  const { W, H, f, bpp, need } = geom();
+  let off = int($('#vo').value, 0, 1e9);
+  if (S.capLen < need) { $('#vinfo').textContent = `Para un cuadro hacen falta ${fmtB(need)} capturados; hay ${fmtB(S.capLen)}.`; return; }
+  if (off + need > S.capLen) off = S.capLen - need;
+  $('#vo').value = off;
+  const c = S.cap, v = new Float32Array(W * H);
+  for (let i = 0, p = off; i < v.length; i++, p += bpp) v[i] = f === 'u8' ? c[p] : f === 'u16le' ? (c[p] | (c[p + 1] << 8)) : ((c[p] << 8) | c[p + 1]);
+  const smp = [], step = Math.max(1, Math.floor(v.length / 5000));
+  for (let i = 0; i < v.length; i += step) smp.push(v[i]);
+  smp.sort((a, b) => a - b);
+  const lo = smp[Math.floor(smp.length * 0.01)], hi = smp[Math.min(smp.length - 1, Math.floor(smp.length * 0.99))], span = Math.max(1, hi - lo);
+  const cv = $('#cv'); cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d'), img = ctx.createImageData(W, H);
+  for (let i = 0; i < v.length; i++) {
+    let k = Math.round(((v[i] - lo) / span) * 255); k = k < 0 ? 0 : k > 255 ? 255 : k;
+    img.data[i * 4] = LUT[k * 3]; img.data[i * 4 + 1] = LUT[k * 3 + 1]; img.data[i * 4 + 2] = LUT[k * 3 + 2]; img.data[i * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  const r = $('#vr'); r.step = bpp; r.max = Math.max(0, S.capLen - need); r.value = off;
+  $('#vinfo').textContent = `Bytes ${off.toLocaleString('es-ES')}–${(off + need - 1).toLocaleString('es-ES')} de ${S.capLen.toLocaleString('es-ES')} · valores ${lo}–${hi} (percentiles 1–99)`;
+}
+function shift(d) { $('#vo').value = Math.max(0, int($('#vo').value, 0, 1e9) + d); drawFrame(); }
+
+// ---------- eventos ----------
+$('#bAuto').addEventListener('click', runAuto);
+$('#bRetry').addEventListener('click', retry);
+$('#bClose').addEventListener('click', () => disconnect(false));
+$('#eal').addEventListener('click', (e) => { const b = e.target.closest('[data-ea]'); if (b && S.eaList) openEA(S.eaList[+b.dataset.ea]); });
+$('#bStopEA').addEventListener('click', async () => { busy(true); await closeEA(false); busy(false); status('Sesión EA cerrada.'); });
+$('#bEaSend').addEventListener('click', sendEA);
+$('#vDraw').addEventListener('click', drawFrame);
+$('#vPrev').addEventListener('click', () => shift(-geom().need));
+$('#vNext').addEventListener('click', () => shift(geom().need));
+$('#vM1').addEventListener('click', () => shift(-1));
+$('#vP1').addEventListener('click', () => shift(1));
+$('#vr').addEventListener('input', (e) => { $('#vo').value = e.target.value; drawFrame(); });
+for (const id of ['#vw', '#vh', '#vf', '#vo']) $(id).addEventListener('change', drawFrame);
+$('#bCapShare').addEventListener('click', () => {
+  if (!S.capLen) return toast('Aún no hay nada capturado');
+  shareOrDownload('tc01c-captura.bin', S.cap.slice(0, S.capLen), 'application/octet-stream');
+});
+$('#bCapReset').addEventListener('click', () => { S.capLen = 0; renderStats(); toast('Captura vaciada'); });
+$('#bLogShare').addEventListener('click', () => shareOrDownload('tc01c-log.txt', logText(), 'text/plain'));
+$('#bLogCopy').addEventListener('click', async () => { try { await navigator.clipboard.writeText(logText()); toast('Log copiado'); } catch (_) { toast('No se pudo copiar'); } });
+$('#bLogClear').addEventListener('click', () => { S.logs = []; scheduleLog(); });
+$('#logf').addEventListener('change', scheduleLog);
+$('#hideAck').addEventListener('change', scheduleLog);
+
+const guard = (fn) => async () => { busy(true); try { await fn(); } catch (e) { failActive(); status(e.message, 'err'); log('err', e.message); } finally { busy(false); } };
+$('#mDet').addEventListener('click', guard(() => S.host.sendDetect()));
+$('#mSyn').addEventListener('click', guard(() => S.host.forceSyn()));
+$('#mAuth').addEventListener('click', guard(() => S.host.authenticate()));
+$('#mId').addEventListener('click', guard(() => S.host.identify()));
+$('#mReset').addEventListener('click', guard(async () => { await closeEA(true); S.host.reset(); resetSteps('link'); status('Estado del enlace reiniciado (el USB sigue abierto).'); }));
+$('#mMsgSend').addEventListener('click', guard(async () => { const m = I.parseMessageSpec($('#mMsg').value); await S.host.sendControl(m.id, m.params); }));
+$('#mRawSend').addEventListener('click', guard(async () => {
+  const b = I.parseHex($('#mRaw').value);
+  log('tx', `Bytes crudos ${b.length} B`, b);
+  const r = await S.dev.transferOut(S.iap.outEp, b);
+  if (r.status !== 'ok') throw new Error('transferOut ' + r.status);
+}));
+
+$('#oAll').checked = !!settings.showAll; $('#oCh').value = settings.challenge; $('#oWait').value = settings.wait; $('#oNat').value = settings.native;
+$('#oAll').addEventListener('change', (e) => { settings.showAll = e.target.checked; save(); });
+$('#oCh').addEventListener('change', (e) => { settings.challenge = e.target.value; save(); if (S.host) Object.assign(S.host.settings, hostSettings()); });
+$('#oWait').addEventListener('change', (e) => { settings.wait = int(e.target.value, 200, 10000); e.target.value = settings.wait; save(); });
+$('#oNat').addEventListener('change', (e) => { settings.native = e.target.value; save(); });
+
+// ---------- arranque ----------
+if (!('usb' in navigator)) {
+  $('#banner').innerHTML = '<div class="banner">Este navegador no tiene WebUSB. Abre esta página en <b>Chrome para Android</b> (o Chrome/Edge de escritorio).</div>';
+  $('#bAuto').disabled = true;
+} else if (!window.isSecureContext) {
+  $('#banner').innerHTML = '<div class="banner">WebUSB solo funciona en páginas servidas por <b>https://</b>. Súbela a GitHub Pages o similar.</div>';
+} else {
+  navigator.usb.addEventListener('disconnect', (e) => { if (e.device === S.dev) disconnect(true); });
+  navigator.usb.addEventListener('connect', (e) => { if (e.device.vendorId === VID && !S.dev) status('Cámara enchufada. Pulsa «Conectar y presentarse».'); });
+}
+refresh();
+log('info', 'Página lista. ' + (navigator.userAgent.match(/Chrome\/[\d.]+/) || [''])[0]);
+}
+</script>
+</body>
+</html>
