@@ -9,9 +9,9 @@
 <style>
 /* VOICE: banco de pruebas de taller, frases cortas y directas
    IDEA: la hoja de un analizador de protocolos junto a la cámara
-   PICTURE: la fila de pasos del saludo y el visor térmico de los datos en bruto
+   PICTURE: la imagen térmica en vivo, con la fila de pasos del saludo encima
    COLOUR and TYPE: negro y amarillo Fluke, rampa ironbow como acento; IBM Plex Sans + Plex Mono
-   LAYOUT: una columna en el móvil; dos (acciones | dispositivo y log) en pantallas anchas */
+   LAYOUT: una columna en el móvil; dos (cámara | dispositivo y log) en pantallas anchas */
 :root{color-scheme:light dark;--bg:light-dark(#f3f1ea,#0e0e0f);--card:light-dark(#ffffff,#18181a);--ink:light-dark(#141414,#ececec);--mut:light-dark(#5e5e5e,#9e9e9e);--line:light-dark(#e1dccf,#2c2c30);--y:#ffc20e;--ok:light-dark(#137a3f,#4cc47f);--err:light-dark(#c62828,#ff6d6d);--warn:light-dark(#9a5800,#ffb547);--tx:light-dark(#1a56c4,#8ab6ff);--rx:light-dark(#7a2cbf,#d4a8ff);--well:light-dark(#faf8f2,#111113)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -19,6 +19,7 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "IBM Plex Sans
 code,.mono,input.mono{font-family:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace}
 h2{font-size:19px;line-height:1.2;margin:0 0 10px}
 .mut{color:var(--mut)}
+[hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -47,14 +48,14 @@ h2{font-size:19px;line-height:1.2;margin:0 0 10px}
   <div class="in">
     <span class="brand">FLUKE iSee TC01C</span>
     <h1>Banco de pruebas iAP2 para Android</h1>
-    <p>Habla con la cámara por WebUSB haciéndose pasar por un iPhone. El saludo solo identifica y abre la sesión de datos: no toca el firmware.</p>
+    <p>Habla con la cámara por WebUSB haciéndose pasar por un iPhone y pide la imagen térmica por su canal de datos.</p>
     <nav class="steps" aria-label="Progreso">
       <span class="step" data-step="usb"><i></i>USB</span>
       <span class="step" data-step="link"><i></i>Enlace</span>
       <span class="step" data-step="auth"><i></i>Autenticación</span>
       <span class="step" data-step="ident"><i></i>Identificación</span>
-      <span class="step" data-step="ea"><i></i>Sesión EA</span>
-      <span class="step" data-step="data"><i></i>Datos</span>
+      <span class="step" data-step="ea"><i></i>Canal de datos</span>
+      <span class="step" data-step="data"><i></i>Vídeo</span>
     </nav>
   </div>
 </header>
@@ -77,17 +78,21 @@ main{max-width:1100px;margin:0 auto;padding:8px max(4vw,12px) 40px;display:grid;
 label{font-size:14px;color:var(--mut);display:block;margin:10px 0 4px}
 input,select{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--well);color:inherit;padding:0 10px;width:100%}
 input[type=checkbox]{width:22px;min-height:22px;height:22px;accent-color:var(--y)}
-.chk{display:flex;gap:10px;align-items:center;color:var(--ink);font-size:15px}
+.chk{display:flex;gap:10px;align-items:center;color:var(--ink);font-size:15px;margin:6px 0}
 details>summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}
 .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 10px}
 .inline{display:flex;gap:8px;align-items:flex-end}.inline>div{flex:1}
+.kv{width:100%;border-collapse:collapse;font-size:14.5px}
+.kv th{text-align:left;font-weight:600;color:var(--mut);padding:6px 10px 6px 0;vertical-align:top;width:40%}
+.kv td{padding:6px 0;overflow-wrap:anywhere}
+.kv tr+tr>*{border-top:1px solid var(--line)}
 </style>
 <main>
 <div>
   <section class="card" aria-labelledby="h-go">
     <h2 id="h-go">Conectar</h2>
     <p class="mut" style="margin:0 0 12px">Cierra Info USB, enchufa la cámara y pulsa. En el diálogo elige «Thermal camera FLUKE-TC01C».</p>
-    <button class="btn pri big" id="bAuto">Conectar y presentarse</button>
+    <button class="btn pri big" id="bAuto">Conectar y ver imagen</button>
     <div class="row" style="margin-top:8px">
       <button class="btn sm" id="bClose" data-need="dev" disabled>Desconectar</button>
       <button class="btn sm" id="bRetry" data-need="dev" disabled>Repetir saludo</button>
@@ -97,66 +102,111 @@ details>summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
   </section>
 
   <style>
-  .kv{width:100%;border-collapse:collapse;font-size:14.5px}
-  .kv th{text-align:left;font-weight:600;color:var(--mut);padding:6px 10px 6px 0;vertical-align:top;width:40%}
-  .kv td{padding:6px 0;overflow-wrap:anywhere}
-  .kv tr+tr>*{border-top:1px solid var(--line)}
+  .live{position:relative;background:#000;border-radius:12px;overflow:hidden;aspect-ratio:256/196}
+  #lv{width:100%;height:100%;display:block}
+  .cross{position:absolute;left:50%;top:50%;width:26px;height:26px;transform:translate(-50%,-50%);pointer-events:none}
+  .cross::before,.cross::after{content:"";position:absolute;background:#fff;box-shadow:0 0 0 1px rgba(0,0,0,.6)}
+  .cross::before{left:50%;top:0;bottom:0;width:2px;transform:translateX(-50%)}
+  .cross::after{top:50%;left:0;right:0;height:2px;transform:translateY(-50%)}
+  .tread{position:absolute;left:10px;top:8px;background:rgba(0,0,0,.62);color:#fff;border-radius:8px;padding:4px 10px;font-weight:700;font-size:clamp(18px,5vw,24px);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .tread small{display:block;font-weight:400;font-size:12px;color:#d0d0d0}
+  .empty{position:absolute;inset:0;display:grid;place-items:center;color:#bbb;text-align:center;padding:20px;font-size:15px}
+  .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0}
+  .stat{background:var(--well);border:1px solid var(--line);border-radius:10px;padding:6px 8px}
+  .stat b{display:block;font-size:clamp(15px,4.2vw,20px);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .stat span{font-size:12.5px;color:var(--mut)}
+  .warnbox{border-left:4px solid var(--warn);background:var(--well);padding:8px 12px;border-radius:8px;font-size:14.5px;margin:8px 0}
+  </style>
+  <section class="card" id="camCard" hidden aria-labelledby="h-cam">
+    <h2 id="h-cam">Imagen térmica</h2>
+    <div class="live">
+      <canvas id="lv" width="256" height="196" aria-label="Imagen térmica en vivo"></canvas>
+      <div class="empty" id="lvEmpty">Sin vídeo todavía. Pulsa «Arrancar vídeo».</div>
+      <div class="cross" id="lvCross" hidden></div>
+      <div class="tread" id="lvRead" hidden><span id="camT">—</span><small>centro · sin calibrar</small></div>
+    </div>
+    <div class="stats">
+      <div class="stat"><b id="cFps">0</b><span>cuadros/s</span></div>
+      <div class="stat"><b id="cMax">—</b><span>máx</span></div>
+      <div class="stat"><b id="cMin">—</b><span>mín</span></div>
+      <div class="stat"><b id="cN">0</b><span>cuadros</span></div>
+    </div>
+    <div class="row">
+      <button class="btn pri" id="cStart" data-need="chan" disabled>Arrancar vídeo</button>
+      <button class="btn" id="cShut" data-need="video" disabled>Calibrar obturador</button>
+      <button class="btn" id="cStop" data-need="video" disabled>Parar</button>
+    </div>
+    <div class="row" style="margin-top:6px">
+      <label class="chk"><input type="checkbox" id="oRot"> Girar 180°</label>
+      <label class="chk"><input type="checkbox" id="oMir"> Espejo</label>
+      <label class="chk"><input type="checkbox" id="oAutoShut" checked> Recalibrar cada minuto</label>
+    </div>
+    <p class="mut" style="font-size:13.5px;margin:6px 0 0">Las temperaturas son una aproximación lineal sobre la referencia del obturador: todavía no hay calibración real ni corrección por material.</p>
+    <details>
+      <summary>Lo que dice la cámara por el canal de datos</summary>
+      <table class="kv"><tbody id="camInfo"><tr><td class="mut">Aún sin consultar.</td></tr></tbody></table>
+      <button class="btn sm" id="cQuery" data-need="chan" disabled style="margin-top:8px">Consultar otra vez (solo lectura)</button>
+    </details>
+    <details>
+      <summary>Si no arranca el vídeo</summary>
+      <p style="margin:0 0 8px">El arranque normal solo manda órdenes de control. Si con eso no llega imagen, estos dos pasos reproducen lo que la app de iPhone manda a una cámara hermana (un InfiRay P2 Pro), descargado del proyecto <a href="https://github.com/maggo1404/p2pro-ios-viewer">p2pro-ios-viewer</a>:</p>
+      <div class="warnbox">Escriben registros y tablas de <b>otra cámara</b>. Casi seguro que se pierden al desenchufar (la app oficial los reenvía en cada conexión), pero el riesgo no es cero. Úsalos en orden y solo si el anterior no funciona.</div>
+      <div class="row">
+        <button class="btn sm" id="cRegs" data-need="chan" disabled>B · Con registros del P2 Pro</button>
+        <button class="btn sm" id="cFull" data-need="chan" disabled>C · Secuencia completa del P2 Pro</button>
+      </div>
+      <p class="mut" id="seqProg" style="font-size:13.5px;margin:6px 0 0"></p>
+    </details>
+  </section>
+
+  <style>
   .ea{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:8px}
   .ea li{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:var(--well);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
   .ea b{overflow-wrap:anywhere}
   </style>
   <section class="card" id="identCard" hidden aria-labelledby="h-id">
-    <h2 id="h-id">Lo que dice ser la cámara</h2>
-    <table class="kv"><tbody id="idt"></tbody></table>
-    <h2 style="margin-top:16px">Protocolos de datos (EA)</h2>
-    <p class="mut" style="margin:0;font-size:14px">El nombre del protocolo suele delatar al fabricante real del módulo térmico.</p>
-    <ul class="ea" id="eal"></ul>
-    <div class="row" style="margin-top:10px"><button class="btn sm" id="bStopEA" disabled>Cerrar sesión EA</button></div>
+    <details>
+      <summary id="h-id">Identificación iAP2 de la cámara</summary>
+      <table class="kv"><tbody id="idt"></tbody></table>
+      <ul class="ea" id="eal"></ul>
+      <div class="row" style="margin-top:10px"><button class="btn sm" id="bStopEA" disabled>Cerrar canal de datos</button></div>
+    </details>
   </section>
 
   <style>
-  .stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0 0 10px}
-  @media(min-width:520px){.stats{grid-template-columns:repeat(4,minmax(0,1fr))}}
-  .stat{background:var(--well);border:1px solid var(--line);border-radius:10px;padding:8px 10px}
-  .stat b{display:block;font-size:clamp(18px,4.6vw,22px);white-space:nowrap;font-variant-numeric:tabular-nums}
-  .stat span{font-size:13px;color:var(--mut)}
   .viewer{background:#000;border-radius:10px;overflow:hidden;margin:10px 0 6px;display:grid;place-items:center;min-height:120px}
   #cv{width:100%;height:auto;image-rendering:pixelated;display:block}
   #vr{padding:0;min-height:36px;background:transparent;border:0}
-  .hint{font-size:14px;margin:6px 0 0}
   </style>
   <section class="card" id="streamCard" hidden aria-labelledby="h-st">
-    <h2 id="h-st">Flujo de datos</h2>
-    <div class="stats">
-      <div class="stat"><b id="sb">0 B</b><span>recibidos</span></div>
-      <div class="stat"><b id="sr">0 B/s</b><span>velocidad</span></div>
-      <div class="stat"><b id="sx">0</b><span>transferencias</span></div>
-      <div class="stat"><b id="sc">0 B</b><span>capturados</span></div>
-    </div>
-    <div class="mut" style="font-size:14px">Tamaños más repetidos: <span id="ssz" class="mono">—</span></div>
-    <p class="hint" id="shint"></p>
-    <div class="viewer"><canvas id="cv" width="256" height="192" aria-label="Visor de datos en bruto"></canvas></div>
-    <div class="mut" id="vinfo" style="font-size:13.5px">El visor pinta los bytes capturados como imagen con la paleta ironbow.</div>
-    <input type="range" id="vr" min="0" max="0" step="2" value="0" aria-label="Desplazamiento dentro de la captura">
-    <div class="grid2">
-      <div><label for="vw">Ancho</label><input id="vw" type="number" inputmode="numeric" value="256"></div>
-      <div><label for="vh">Alto</label><input id="vh" type="number" inputmode="numeric" value="192"></div>
-      <div><label for="vf">Formato</label><select id="vf"><option value="u16le">16 bit little‑endian</option><option value="u16be">16 bit big‑endian</option><option value="u8">8 bit</option></select></div>
-      <div><label for="vo">Desde el byte</label><input id="vo" type="number" inputmode="numeric" value="0"></div>
-    </div>
-    <div class="row" style="margin-top:10px">
-      <button class="btn sm" id="vPrev">− cuadro</button><button class="btn sm" id="vNext">+ cuadro</button>
-      <button class="btn sm" id="vM1">− 1 byte</button><button class="btn sm" id="vP1">+ 1 byte</button>
-      <button class="btn sm" id="vDraw">Pintar</button>
-    </div>
-    <div class="row" style="margin-top:8px">
-      <button class="btn sm" id="bCapShare">Compartir captura (.bin)</button>
-      <button class="btn sm" id="bCapReset">Vaciar captura</button>
-    </div>
-    <div class="inline" style="margin-top:6px">
-      <div><label for="eaHex">Enviar a la sesión EA (hex)</label><input id="eaHex" class="mono" placeholder="p. ej. 01 02 0A FF" autocomplete="off"></div>
-      <button class="btn sm" id="bEaSend" disabled>Enviar</button>
-    </div>
+    <details>
+      <summary id="h-st">Diagnóstico: bytes en bruto del canal</summary>
+      <div class="stats">
+        <div class="stat"><b id="sb">0 B</b><span>recibidos</span></div>
+        <div class="stat"><b id="sr">0 B/s</b><span>velocidad</span></div>
+        <div class="stat"><b id="sx">0</b><span>transf.</span></div>
+        <div class="stat"><b id="sc">0 B</b><span>capturados</span></div>
+      </div>
+      <div class="mut" style="font-size:14px">Tamaños más repetidos: <span id="ssz" class="mono">—</span></div>
+      <div class="viewer"><canvas id="cv" width="256" height="192" aria-label="Visor de bytes en bruto"></canvas></div>
+      <div class="mut" id="vinfo" style="font-size:13.5px">Pinta los bytes capturados como imagen.</div>
+      <input type="range" id="vr" min="0" max="0" step="2" value="0" aria-label="Desplazamiento dentro de la captura">
+      <div class="grid2">
+        <div><label for="vw">Ancho</label><input id="vw" type="number" inputmode="numeric" value="260"></div>
+        <div><label for="vh">Alto</label><input id="vh" type="number" inputmode="numeric" value="204"></div>
+        <div><label for="vf">Formato</label><select id="vf"><option value="u16le">16 bit little‑endian</option><option value="u16be">16 bit big‑endian</option><option value="u8">8 bit</option></select></div>
+        <div><label for="vo">Desde el byte</label><input id="vo" type="number" inputmode="numeric" value="0"></div>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <button class="btn sm" id="vPrev">− cuadro</button><button class="btn sm" id="vNext">+ cuadro</button>
+        <button class="btn sm" id="vM1">− 1 byte</button><button class="btn sm" id="vP1">+ 1 byte</button>
+        <button class="btn sm" id="vDraw">Pintar</button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn sm" id="bCapShare">Compartir captura (.bin)</button>
+        <button class="btn sm" id="bCapReset">Vaciar captura</button>
+      </div>
+    </details>
   </section>
 
   <section class="card" aria-labelledby="h-adv">
@@ -166,9 +216,9 @@ details>summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
       <div class="grid2">
         <div><label for="oCh">Reto de autenticación</label><select id="oCh"><option value="32">32 B (Auth 3.0)</option><option value="20">20 B (Auth 2.0)</option><option value="0">No mandar reto</option></select></div>
         <div><label for="oWait">Espera antes del detect (ms)</label><input id="oWait" type="number" inputmode="numeric" value="1500"></div>
+        <div><label for="oGain">Ganancia (°C por cuenta)</label><input id="oGain" type="number" inputmode="decimal" step="0.001" value="0.012"></div>
+        <div><label for="oOff">Desplazamiento (°C)</label><input id="oOff" type="number" inputmode="decimal" step="0.1" value="28"></div>
       </div>
-      <label for="oNat">Transporte nativo (interfaz de datos)</label>
-      <select id="oNat"><option value="before">Activarlo antes de abrir la sesión</option><option value="after">Activarlo después de abrir la sesión</option><option value="off">No activarlo (datos por el enlace iAP2)</option></select>
       <h2 style="margin-top:16px;font-size:16px">Paso a paso</h2>
       <div class="row">
         <button class="btn sm" id="mDet" data-need="dev" disabled>Enviar detect</button>
@@ -178,7 +228,11 @@ details>summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
         <button class="btn sm" id="mReset" data-need="dev" disabled>Reiniciar estado</button>
       </div>
       <div class="inline" style="margin-top:6px">
-        <div><label for="mMsg">Mensaje de control a mano (id y parámetros id:hex)</label><input id="mMsg" class="mono" placeholder="EA00 0:01 1:0001" autocomplete="off"></div>
+        <div><label for="eaHex">Orden al canal de datos (hex)</label><input id="eaHex" class="mono" placeholder="02 03" autocomplete="off"></div>
+        <button class="btn sm" id="bEaSend" data-need="chan" disabled>Enviar</button>
+      </div>
+      <div class="inline">
+        <div><label for="mMsg">Mensaje de control iAP2 (id y parámetros id:hex)</label><input id="mMsg" class="mono" placeholder="EA00 0:01 1:0001" autocomplete="off"></div>
         <button class="btn sm" id="mMsgSend" data-need="link" disabled>Enviar</button>
       </div>
       <div class="inline">
@@ -479,7 +533,7 @@ details>summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
   }
 
   function decodeIdentification(params) {
-    const info = { fields: [], eaProtocols: [] };
+    const info = { fields: [], eaProtocols: [], sent: [], received: [] };
     for (const p of params || []) {
       const label = IDENT[p.id] || `Parámetro ${p.id}`;
       if (p.id === 10) {
@@ -497,6 +551,7 @@ details>summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
       if (p.id === 6 || p.id === 7) {
         const ids = [];
         for (let i = 0; i + 1 < p.data.length; i += 2) ids.push((p.data[i] << 8) | p.data[i + 1]);
+        if (p.id === 6) info.sent = ids; else info.received = ids;
         info.fields.push({ id: p.id, label, value: ids.map((x) => hex4(x) + (MSG[x] ? ' ' + MSG[x] : '')).join(', ') });
         continue;
       }
@@ -812,22 +867,23 @@ details>summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;alig
 const I = window.IAP2;
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const VID = 0x0F7E;
 const TAG = { tx: 'TX', rx: 'RX', 'msg-tx': 'MSG→', 'msg-rx': 'MSG←', info: 'INFO', warn: 'AVISO', err: 'ERROR', ea: 'EA' };
+const P2PRO_SEQ_URL = 'https://raw.githubusercontent.com/maggo1404/p2pro-ios-viewer/main/init_cmds.json';
 
 const S = {
-  dev: null, iap: null, ea: null, host: null, busy: false, loops: {}, eaOpen: false, eaClaimed: false, eaSid: 1,
-  cap: new Uint8Array(4 * 1024 * 1024), capLen: 0, logs: [], devDesc: '',
-  st: null,
+  dev: null, iap: null, ea: null, host: null, busy: false, loops: {}, eaOpen: false, eaClaimed: false, eaSid: 1, eaSent: false,
+  cap: new Uint8Array(4 * 1024 * 1024), capLen: 0, logs: [], devDesc: '', st: null, eaList: null,
 };
 function load() { try { return JSON.parse(localStorage.getItem('tc01c-ajustes') || '{}'); } catch (_) { return {}; } }
-const settings = Object.assign({ showAll: false, challenge: '32', wait: 1500, native: 'before' }, load());
+const settings = Object.assign({ showAll: false, challenge: '32', wait: 1500, gain: 0.012, off: 28, rot: false, mirror: false, autoShut: true }, load());
 function save() { try { localStorage.setItem('tc01c-ajustes', JSON.stringify(settings)); } catch (_) {} }
 
 // ---------- registro ----------
 function log(kind, text, bytes) {
   S.logs.push({ t: new Date(), kind, text, bytes: bytes ? bytes.slice(0, 2048) : null, n: bytes ? bytes.length : 0 });
-  if (S.logs.length > 8000) S.logs.splice(0, 1000);
+  if (S.logs.length > 12000) S.logs.splice(0, 2000);
   scheduleLog();
 }
 const pad = (n, w = 2) => String(n).padStart(w, '0');
@@ -852,7 +908,7 @@ function renderLog() {
   $('#logn').textContent = `${S.logs.length} entradas`;
 }
 function logText() {
-  const head = [`TC01C · banco iAP2 · ${new Date().toLocaleString('es-ES')}`, navigator.userAgent, S.devDesc, ''];
+  const head = [`TC01C · banco iAP2 v2 · ${new Date().toLocaleString('es-ES')}`, navigator.userAgent, S.devDesc, ''];
   return head.concat(S.logs.map((e) => `[${fmtT(e.t)}] ${(TAG[e.kind] || e.kind).padEnd(6)} ${e.text}` +
     (e.bytes && e.bytes.length ? `\n               ${I.hex(e.bytes, 1024)}${e.n > e.bytes.length ? ` [total ${e.n} B]` : ''}` : ''))).join('\n');
 }
@@ -883,9 +939,10 @@ function refresh() {
   $('#bAuto').disabled = S.busy;
   for (const b of document.querySelectorAll('[data-need=dev]')) b.disabled = S.busy || !S.dev;
   for (const b of document.querySelectorAll('[data-need=link]')) b.disabled = S.busy || !hasLink;
+  for (const b of document.querySelectorAll('[data-need=chan]')) b.disabled = S.busy || !S.eaOpen;
+  for (const b of document.querySelectorAll('[data-need=video]')) b.disabled = S.busy || !C.on;
   for (const b of document.querySelectorAll('[data-ea]')) b.disabled = S.busy || !hasLink || S.eaOpen;
   $('#bStopEA').disabled = S.busy || !S.eaOpen;
-  $('#bEaSend').disabled = !S.eaOpen;
 }
 function busy(v) { S.busy = v; refresh(); }
 
@@ -941,18 +998,16 @@ async function readLoop(key, ep, size, onData) {
     }
   } finally { S.loops[key] = false; }
 }
+function hostSettings() { return { challengeLen: +settings.challenge || 32, skipChallenge: settings.challenge === '0' }; }
 function makeHost() {
   S.host = new I.Iap2Host({
     send: async (b) => {
       const r = await S.dev.transferOut(S.iap.outEp, b);
       if (r.status !== 'ok') throw new Error('transferOut ' + r.status);
     },
-    log,
-    on: onHost,
-    settings: hostSettings(),
+    log, on: onHost, settings: hostSettings(),
   });
 }
-function hostSettings() { return { challengeLen: +settings.challenge || 32, skipChallenge: settings.challenge === '0' }; }
 function onHost(ev, d) {
   if (ev === 'state') {
     if (d === 'detect' || d === 'syn-ack-sent') setStep('link', 'active');
@@ -960,8 +1015,7 @@ function onHost(ev, d) {
     else if (d === 'auth') setStep('auth', 'active');
     else if (d === 'authed') setStep('auth', 'ok');
     else if (d === 'ident') setStep('ident', 'active');
-    else if (d === 'ready') { setStep('ident', 'ok'); if (!S.eaOpen) setStep('ea', ''); }
-    else if (d === 'ea') setStep('ea', 'ok');
+    else if (d === 'ready') setStep('ident', 'ok');
     else if (d === 'reset') { setStep('link', 'err'); status('La cámara ha reiniciado el enlace (RST). Pulsa «Repetir saludo».', 'warn'); }
     refresh();
   } else if (ev === 'linkparams') {
@@ -985,7 +1039,7 @@ async function openDevice(dev) {
   readLoop('iap2', S.iap.inEp, S.iap.psz, (b) => S.host.feed(b));
   setStep('usb', 'ok');
   log('info', `USB abierto · iAP2 en interfaz ${S.iap.ifn} (IN ${S.iap.inEp}, OUT ${S.iap.outEp}, ${S.iap.psz} B)` +
-    (S.ea ? ` · transporte nativo en interfaz ${S.ea.ifn}.${S.ea.alt} (IN ${S.ea.inEp}, OUT ${S.ea.outEp})` : ' · sin transporte nativo'));
+    (S.ea ? ` · canal de datos en interfaz ${S.ea.ifn}.${S.ea.alt} (IN ${S.ea.inEp}, OUT ${S.ea.outEp})` : ' · sin canal de datos nativo'));
   refresh();
 }
 async function connectUsb() {
@@ -1003,28 +1057,36 @@ async function connectUsb() {
 async function greet() {
   status('Saludando a la cámara…', 'busy');
   resetSteps('link');
-  const ident = await S.host.autoConnect({ detectWait: Math.max(200, +settings.wait || 1500), linkWait: 5000 });
-  status(ident.eaProtocols.length ? 'Identificada. Abre la sesión del protocolo EA para pedir datos.' : 'Identificada, pero no declara protocolos EA.', 'ok');
+  await S.host.autoConnect({ detectWait: Math.max(200, +settings.wait || 1500), linkWait: 5000 });
 }
 async function runAuto() {
   busy(true);
   try {
     if (!S.dev) { status('Abriendo USB…', 'busy'); await connectUsb(); }
-    await greet();
+    if (S.host.state !== 'ready') await greet();
+    if (!S.eaOpen) {
+      if (!S.eaList || !S.eaList.length) throw new Error('La cámara no declara ningún protocolo de datos.');
+      await openChannel(S.eaList[0]);
+    }
+    status('Consultando la cámara (solo lectura)…', 'busy');
+    await camQuery();
+    await camStart('min');
   } catch (e) { failActive(); status(e.message, 'err'); log('err', e.message); }
   finally { busy(false); }
 }
 async function retry() {
   busy(true);
   try {
-    await closeEA(true);
+    await closeChannel(true);
     S.host.reset(); S.host.settings = Object.assign(S.host.settings, hostSettings());
     await greet();
+    status('Saludo repetido. Pulsa «Conectar y ver imagen» para abrir el canal y arrancar.', 'ok');
   } catch (e) { failActive(); status(e.message, 'err'); log('err', e.message); }
   finally { busy(false); }
 }
 async function disconnect(gone) {
-  S.loops = {}; S.eaOpen = false;
+  stopAutoShutter();
+  S.loops = {}; S.eaOpen = false; C.on = false;
   const d = S.dev; S.dev = null;
   if (d && !gone) { try { await d.close(); } catch (_) {} }
   resetSteps(); refresh();
@@ -1032,80 +1094,309 @@ async function disconnect(gone) {
   log('info', gone ? 'Cámara desenchufada' : 'USB cerrado');
 }
 
-// ---------- identificación y sesión EA ----------
+// ---------- identificación y canal de datos ----------
 function renderIdent(info) {
   $('#identCard').hidden = false;
   $('#idt').innerHTML = info.fields.filter((f) => f.id !== 10).map((f) => `<tr><th>${esc(f.label)}</th><td>${esc(f.value.replace(/^"(.*)"$/, '$1'))}</td></tr>`).join('');
   S.eaList = info.eaProtocols;
-  $('#eal').innerHTML = info.eaProtocols.map((p, i) => `<li><div><b>${esc(p.name || '(sin nombre)')}</b><br><span class="mut" style="font-size:14px">id ${esc(p.id)}${p.nativeTransport !== undefined ? ' · transporte nativo ' + esc(p.nativeTransport) : ''}</span></div><button class="btn sm pri" data-ea="${i}">Abrir sesión</button></li>`).join('') ||
+  $('#eal').innerHTML = info.eaProtocols.map((p, i) => `<li><div><b>${esc(p.name || '(sin nombre)')}</b><br><span class="mut" style="font-size:14px">id ${esc(p.id)}${p.nativeTransport !== undefined ? ' · transporte nativo ' + esc(p.nativeTransport) : ''}</span></div><button class="btn sm" data-ea="${i}">Abrir canal</button></li>`).join('') ||
     '<li class="mut">No declara ningún protocolo EA.</li>';
   log('info', 'Identificación: ' + info.fields.map((f) => `${f.label}=${f.value}`).join(' · '));
   refresh();
 }
-async function enableNative() {
+async function openChannel(p) {
+  setStep('ea', 'active');
+  if (!S.ea) throw new Error('La cámara no tiene la interfaz del canal de datos (FF/F0/01).');
+  resetStats();
+  $('#streamCard').hidden = false;
   if (!S.eaClaimed) { await S.dev.claimInterface(S.ea.ifn); S.eaClaimed = true; }
   await S.dev.selectAlternateInterface(S.ea.ifn, S.ea.alt);
-  readLoop('ea', S.ea.inEp, 65536, (b) => onEaData(b, 'transporte nativo'));
-  log('info', `Transporte nativo activo: interfaz ${S.ea.ifn}, alterno ${S.ea.alt}`);
+  readLoop('ea', S.ea.inEp, 65536, (b) => onEaData(b, 'canal nativo'));
+  await sleep(300); // al activar el alterno 1 la cámara suelta un «06 86 01 ff ff ff» sin pedirlo
+  const ident = S.host.ident;
+  S.eaSent = !!(ident && ident.received.includes(0xEA00));
+  if (S.eaSent) await S.host.startEA(p.id, S.eaSid);
+  else log('info', 'La cámara no espera StartExternalAccessoryProtocolSession: como el iPhone, solo activo el canal');
+  S.eaOpen = true;
+  setStep('ea', 'ok');
+  $('#camCard').hidden = false;
+  log('info', `Canal de datos abierto (${p.name || 'protocolo ' + p.id}): interfaz ${S.ea.ifn}, alterno ${S.ea.alt}`);
+  refresh();
 }
-async function openEA(p) {
-  busy(true);
-  try {
-    setStep('ea', 'active'); setStep('data', '');
-    resetStats();
-    $('#streamCard').hidden = false;
-    const nat = S.ea && settings.native !== 'off';
-    if (nat && settings.native === 'before') await enableNative();
-    await S.host.startEA(p.id, S.eaSid);
-    if (nat && settings.native === 'after') await enableNative();
-    S.eaOpen = true;
-    status(`Sesión abierta con ${p.name || 'el protocolo ' + p.id}. Esperando datos…`, 'busy');
-    setTimeout(() => {
-      if (S.eaOpen && S.st.bytes === 0) {
-        status('Sesión abierta, pero no llegan datos. Puede que la cámara espere un comando: comparte el log y lo vemos.', 'warn');
-        log('warn', 'Sin datos 4 s después de abrir la sesión EA');
-      }
-    }, 4000);
-  } catch (e) { failActive(); status(e.message, 'err'); log('err', e.message); }
-  finally { busy(false); }
-}
-async function closeEA(quiet) {
+async function closeChannel(quiet) {
   if (!S.eaOpen) return;
+  if (C.on) { try { await camStop(true); } catch (_) {} }
   S.eaOpen = false;
-  try { await S.host.stopEA(S.eaSid); } catch (e) { if (!quiet) log('warn', 'No se pudo cerrar la sesión EA: ' + e.message); }
+  if (S.eaSent) { try { await S.host.stopEA(S.eaSid); } catch (e) { if (!quiet) log('warn', 'No se pudo cerrar la sesión EA: ' + e.message); } }
   S.loops.ea = false;
   if (S.ea && S.eaClaimed) { try { await S.dev.selectAlternateInterface(S.ea.ifn, 0); } catch (_) {} }
   setStep('ea', ''); setStep('data', '');
   refresh();
 }
-async function sendEA() {
-  try {
-    const b = I.parseHex($('#eaHex').value);
-    if (!b.length) return;
-    if (S.loops.ea && S.ea) {
-      log('tx', `EA nativo ${b.length} B`, b);
-      const r = await S.dev.transferOut(S.ea.outEp, b);
-      if (r.status !== 'ok') throw new Error('transferOut ' + r.status);
-    } else {
-      log('tx', `EA por el enlace ${b.length} B`, b);
-      await S.host.sendEAoverLink(S.eaSid, b);
+
+// ---------- protocolo del canal de datos ----------
+// Órdenes [longitud][orden][parámetros…]; respuestas [lon] 86 [estado] … o [lon16] [estado] …
+// Vídeo: paquetes de 512 B con cabecera de 6 B (06 86|87 …), el bit 0 del byte 1 alterna en cada cuadro,
+// cuadro de 260 × 204 en 16 bit little-endian. Formato documentado por p2pro-ios-viewer.
+const CAM = { W: 260, H: 204, BYTES: 260 * 204 * 2, X0: 2, Y0: 6, IW: 256, IH: 196 };
+const SHUT_CLOSE = ['06 1e 00 10 00 10', '06 1e 00 10 00 00'];
+const SHUT_OPEN = ['06 1e 00 40 00 40', '06 1e 00 40 00 00'];
+const FLASH_READS = ['06 19 04 20 30 10', '06 19 04 20 00 30', '06 19 7f b0 00 1c', '06 19 7f b0 00 03'];
+const STATUS = { 1: 'OK', 0x80: 'parámetro rechazado', 0x84: 'parámetro rechazado', 0x82: 'orden desconocida' };
+const C = {
+  waiter: null, chain: Promise.resolve(), cur: new Uint8Array(260 * 204 * 2 + 4096), curLen: 0, fid: null,
+  frames: 0, partial: 0, last: null, ref: null, refs: null, on: false, ver: null, drawQ: false,
+  fpsT: 0, fpsN: 0, fps: 0, calibrating: false, shutTimer: null, v: null, img: null, noReply: 0,
+};
+const statusText = (s) => s === null ? 'sin estado' : `${STATUS[s] || 'estado'} (0x${I.hex2(s)})`;
+function onReply(b) {
+  let st = null, data = b;
+  if (b.length >= 3 && b[1] === 0x86 && b[0] === b.length) { st = b[2]; data = b.subarray(3); }
+  else if (b.length >= 3 && ((b[0] << 8) | b[1]) === b.length) { st = b[2]; data = b.subarray(3); }
+  const r = { raw: b, status: st, data };
+  const w = C.waiter;
+  if (w && (!w.accept || w.accept(r))) { C.waiter = null; clearTimeout(w.t); w.res(r); }
+  else log('ea', `Respuesta sin pedir (${b.length} B)`, b);
+}
+function demux(b) {
+  for (let o = 0; o < b.length; o += 512) {
+    const p = b.subarray(o, Math.min(o + 512, b.length));
+    if (p.length >= 8 && p[0] === 6 && (p[1] & 0x80)) videoPacket(p);
+    else { onReply(b.subarray(o)); return; }
+  }
+}
+function videoPacket(p) {
+  const f = p[1] & 1;
+  if (C.fid !== null && f !== C.fid) endFrame();
+  C.fid = f;
+  const pl = p.subarray(6);
+  if (C.curLen + pl.length <= C.cur.length) { C.cur.set(pl, C.curLen); C.curLen += pl.length; }
+}
+function endFrame() {
+  if (C.curLen >= CAM.BYTES) gotFrame(new Uint16Array(C.cur.slice(0, CAM.BYTES).buffer));
+  else if (C.curLen) C.partial++;
+  C.curLen = 0;
+}
+function gotFrame(fr) {
+  C.frames++; C.fpsN++;
+  const now = performance.now();
+  if (!C.fpsT) C.fpsT = now;
+  if (now - C.fpsT >= 1000) { C.fps = (C.fpsN * 1000) / (now - C.fpsT); C.fpsN = 0; C.fpsT = now; }
+  C.last = fr;
+  if (C.refs) C.refs.push(fr);
+  if (C.frames === 1) { log('ea', `Primer cuadro de vídeo (${CAM.W}×${CAM.H}, 16 bit)`, new Uint8Array(fr.buffer, 0, 64)); $('#lvEmpty').hidden = true; }
+  if (!C.drawQ) { C.drawQ = true; requestAnimationFrame(drawLive); }
+}
+function cmd(hex, o = {}) {
+  const run = async () => {
+    if (!S.eaOpen || !S.ea) throw new Error('El canal de datos no está abierto');
+    const b = typeof hex === 'string' ? I.parseHex(hex) : hex;
+    const p = new Promise((res) => {
+      const w = { res, accept: o.accept };
+      w.t = setTimeout(() => { if (C.waiter === w) C.waiter = null; res(null); }, o.timeout || 800);
+      C.waiter = w;
+    });
+    if (!o.quiet) log('tx', `CMD ${I.hex(b)}`, b);
+    const r = await S.dev.transferOut(S.ea.outEp, b);
+    if (r.status !== 'ok') throw new Error('transferOut ' + r.status);
+    const rep = await p;
+    if (!rep) { C.noReply++; if (!o.quiet) log('warn', `Sin respuesta a ${I.hex(b, 8)}`); }
+    else if (!o.quiet || rep.status !== 1) {
+      log(rep.status === 1 ? 'rx' : 'warn', `RESP a ${I.hex(b.subarray(0, 2))}: ${statusText(rep.status)}${rep.data.length ? ` · ${rep.data.length} B` : ''}`, rep.raw);
     }
-    toast('Enviado');
-  } catch (e) { status(e.message, 'err'); log('err', e.message); }
+    return rep;
+  };
+  const next = C.chain.then(run, run);
+  C.chain = next.catch(() => {});
+  return next;
+}
+const isLong = (r) => r.raw.length >= 4 && r.raw[1] !== 0x86;
+const allFF = (d) => d.length > 0 && d.every((x) => x === 0xFF);
+function asciiRuns(d) {
+  const out = []; let s = '';
+  for (const x of d) { if (x >= 0x20 && x < 0x7f) s += String.fromCharCode(x); else { if (s.length >= 3) out.push(s); s = ''; } }
+  if (s.length >= 3) out.push(s);
+  return out;
+}
+async function camQuery() {
+  const rows = [];
+  const v = await cmd('02 03', { accept: isLong });
+  C.ver = v;
+  rows.push(['Versión (03)', v ? `${statusText(v.status)} · ${I.hex(v.data)}` : 'sin respuesta']);
+  const t = await cmd('02 05', { accept: isLong });
+  rows.push(['Tabla (05)', t ? `${statusText(t.status)} · ${t.data.length} B` : 'sin respuesta']);
+  const s = await cmd('06 15 00 00 00 00', { accept: isLong });
+  const txt = s ? asciiRuns(s.data) : [];
+  rows.push(['Textos (15)', s ? (txt.join(' · ') || I.hex(s.data, 48)) : 'sin respuesta']);
+  for (const q of FLASH_READS) {
+    const r = await cmd(q);
+    rows.push([`Memoria ${q.slice(6)}`, r ? (r.status !== 1 ? statusText(r.status) : allFF(r.data) ? `vacía (FF × ${r.data.length})` : `¡con datos! ${I.hex(r.data, 40)}`) : 'sin respuesta']);
+  }
+  $('#camInfo').innerHTML = rows.map(([k, val]) => `<tr><th>${esc(k)}</th><td class="mono" style="font-size:13px">${esc(val)}</td></tr>`).join('');
+  log('info', 'Consulta: ' + rows.map(([k, val]) => `${k} = ${val}`).join(' · '));
+  if (!v) throw new Error('La cámara no contesta en el canal de datos. Comparte el log.');
+  if (txt.some((x) => /infisense|INFI/i.test(x))) log('info', 'Confirmado: el módulo responde como un InfiSense (InfiRay), igual que el P2 Pro de iOS');
+}
+async function fetchP2ProSeq() {
+  const r = await fetch(P2PRO_SEQ_URL, { cache: 'force-cache' });
+  if (!r.ok) throw new Error(`No pude descargar la secuencia del P2 Pro (HTTP ${r.status})`);
+  const seq = await r.json();
+  if (!Array.isArray(seq) || seq.length < 100) throw new Error('La secuencia descargada no tiene el formato esperado');
+  return seq;
+}
+async function camStart(mode) {
+  const own = !S.busy;
+  if (own) busy(true);
+  try {
+    if (!S.eaOpen) throw new Error('Abre antes el canal de datos');
+    if (C.on) await camStop(true);
+    setStep('data', 'active');
+    resetFrames();
+    if (!C.ver) C.ver = await cmd('02 03', { accept: isLong });
+    const vp = C.ver && C.ver.raw.length >= 10 ? I.hex(C.ver.raw.subarray(4, 10)) : null;
+    let seq;
+    if (mode === 'min') {
+      status('Arrancando el vídeo (solo órdenes de control)…', 'busy');
+      seq = ['06 1e 00 80 00 00', '06 1e 00 20 00 20', '06 1e 00 04 00 00'];
+    } else {
+      status('Descargando la secuencia del P2 Pro…', 'busy');
+      const all = await fetchP2ProSeq();
+      seq = all.filter((c) => !/^(02 0[35]|08 01|03 02)/i.test(c.trim()));
+      if (mode === 'regs') seq = seq.filter((c) => !/^\S\S 1b/i.test(c.trim()));
+      log('info', `Secuencia ${mode === 'regs' ? 'B (registros, sin tablas)' : 'C (completa)'}: ${seq.length} órdenes del P2 Pro`);
+    }
+    let bad = 0;
+    for (let i = 0; i < seq.length; i++) {
+      const r = await cmd(seq[i], { quiet: seq.length > 10 });
+      if (!r || r.status !== 1) bad++;
+      if (seq.length > 10 && (i % 50 === 0 || i === seq.length - 1)) { $('#seqProg').textContent = `${i + 1} / ${seq.length} órdenes · ${bad} sin OK`; }
+    }
+    if (bad) log('warn', `${bad} órdenes sin respuesta OK`);
+    if (vp) await cmd('08 01 ' + vp); else log('warn', 'No tengo la versión de la cámara: omito la orden 08 01');
+    await cmd('03 02 01');
+    C.on = true; refresh();
+    const t0 = performance.now();
+    while (C.frames < 3 && performance.now() - t0 < 4000) await sleep(100);
+    if (C.frames < 3) {
+      setStep('data', 'err');
+      const extra = C.partial ? ` Llegan trozos de cuadro (${C.partial}).` : '';
+      status((mode === 'min' ? 'La cámara acepta el arranque pero no manda vídeo. Abre «Si no arranca el vídeo» y prueba el paso B.' :
+        mode === 'regs' ? 'Con los registros tampoco hay vídeo. Prueba el paso C.' : 'Ni con la secuencia completa llega vídeo.') + extra + ' Comparte el log.', 'warn');
+      log('warn', `Sin vídeo 4 s después de 03 02 01 (cuadros ${C.frames}, trozos ${C.partial})`);
+      return;
+    }
+    setStep('data', 'ok');
+    status('¡Vídeo en marcha! Calibrando con el obturador…', 'ok');
+    await sleep(500);
+    await shutterCal();
+    status('Vídeo en marcha. Temperaturas aproximadas, sin calibrar todavía.', 'ok');
+    scheduleAutoShutter();
+  } catch (e) { setStep('data', 'err'); status(e.message, 'err'); log('err', e.message); }
+  finally { if (own) busy(false); }
+}
+async function camStop(quiet) {
+  stopAutoShutter();
+  try { await cmd('03 02 00', { quiet }); } catch (_) {}
+  C.on = false;
+  setStep('data', '');
+  if (!quiet) status('Vídeo parado.');
+  refresh();
+}
+async function pulse(pair) { await cmd(pair[0], { quiet: true }); await sleep(70); await cmd(pair[1], { quiet: true }); }
+async function shutterCal() {
+  if (C.calibrating || !C.on) return;
+  C.calibrating = true;
+  try {
+    await pulse(SHUT_CLOSE);
+    await sleep(350);
+    C.refs = [];
+    const t0 = performance.now();
+    while (C.refs.length < 8 && performance.now() - t0 < 2500) await sleep(40);
+    const refs = C.refs; C.refs = null;
+    await pulse(SHUT_OPEN);
+    await sleep(250);
+    if (refs.length) {
+      const acc = new Float32Array(CAM.W * CAM.H);
+      for (const r of refs) for (let i = 0; i < acc.length; i++) acc[i] += r[i];
+      for (let i = 0; i < acc.length; i++) acc[i] /= refs.length;
+      C.ref = acc;
+      log('info', `Referencia del obturador: ${refs.length} cuadros`);
+    } else log('warn', 'No llegaron cuadros con el obturador cerrado');
+  } finally { C.calibrating = false; }
+}
+function scheduleAutoShutter() {
+  stopAutoShutter();
+  if (settings.autoShut) C.shutTimer = setInterval(() => { if (C.on && !S.busy) shutterCal(); }, 60000);
+}
+function stopAutoShutter() { if (C.shutTimer) clearInterval(C.shutTimer); C.shutTimer = null; }
+function resetFrames() { C.fid = null; C.curLen = 0; C.frames = 0; C.partial = 0; C.last = null; C.ref = null; C.fps = 0; C.fpsN = 0; C.fpsT = 0; $('#lvEmpty').hidden = false; $('#lvRead').hidden = true; $('#lvCross').hidden = true; }
+
+// ---------- vista en vivo ----------
+const LUT = (() => {
+  const stops = [[0, [0, 0, 10]], [0.18, [40, 8, 110]], [0.38, [140, 20, 140]], [0.58, [222, 64, 46]], [0.78, [249, 160, 26]], [1, [255, 250, 225]]];
+  const lut = new Uint8Array(768);
+  for (let i = 0; i < 256; i++) {
+    const t = i / 255; let k = 0;
+    while (k < stops.length - 2 && t > stops[k + 1][0]) k++;
+    const [t0, c0] = stops[k], [t1, c1] = stops[k + 1], u = (t - t0) / (t1 - t0);
+    for (let j = 0; j < 3; j++) lut[i * 3 + j] = Math.round(c0[j] + (c1[j] - c0[j]) * u);
+  }
+  return lut;
+})();
+const nf1 = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+const tempOf = (v) => (+settings.off) + (+settings.gain) * v;
+function drawLive() {
+  C.drawQ = false;
+  const fr = C.last;
+  if (!fr) return;
+  const W = CAM.IW, H = CAM.IH, n = W * H, ref = C.ref;
+  const v = C.v || (C.v = new Float32Array(n));
+  let mn = Infinity, mx = -Infinity;
+  for (let y = 0; y < H; y++) {
+    const row = (y + CAM.Y0) * CAM.W + CAM.X0;
+    for (let x = 0; x < W; x++) {
+      const i = row + x, val = ref ? ref[i] - fr[i] : 16383 - fr[i];
+      v[y * W + x] = val; if (val < mn) mn = val; if (val > mx) mx = val;
+    }
+  }
+  const smp = [];
+  for (let i = 0; i < n; i += 5) smp.push(v[i]);
+  smp.sort((a, b) => a - b);
+  const lo = smp[Math.floor(smp.length * 0.005)], hi = smp[Math.min(smp.length - 1, Math.floor(smp.length * 0.995))], span = Math.max(1, hi - lo);
+  const cv = $('#lv'), ctx = cv.getContext('2d');
+  const img = C.img || (C.img = ctx.createImageData(W, H)), d = img.data;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let sx = x, sy = y;
+    if (settings.rot) { sx = W - 1 - x; sy = H - 1 - y; }
+    if (settings.mirror) sx = W - 1 - sx;
+    let k = Math.round(((v[sy * W + sx] - lo) / span) * 255); k = k < 0 ? 0 : k > 255 ? 255 : k;
+    const o = (y * W + x) * 4; d[o] = LUT[k * 3]; d[o + 1] = LUT[k * 3 + 1]; d[o + 2] = LUT[k * 3 + 2]; d[o + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  $('#lvCross').hidden = false; $('#lvRead').hidden = false;
+  if (ref) {
+    let c = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) c += v[((H >> 1) + dy) * W + (W >> 1) + dx];
+    $('#camT').textContent = `≈ ${nf1.format(tempOf(c / 9))} °C`;
+    $('#cMax').textContent = `${nf1.format(tempOf(mx))} °C`; $('#cMin').textContent = `${nf1.format(tempOf(mn))} °C`;
+  } else { $('#camT').textContent = C.calibrating ? 'Calibrando…' : 'Sin referencia'; $('#cMax').textContent = '—'; $('#cMin').textContent = '—'; }
+  $('#cFps').textContent = nf1.format(C.fps); $('#cN').textContent = C.frames.toLocaleString('es-ES');
 }
 
-// ---------- flujo ----------
+// ---------- diagnóstico del flujo ----------
 function resetStats() { S.st = { bytes: 0, xfers: 0, sizes: new Map(), t0: 0, lastT: 0, lastB: 0, lastX: 0, rate: 0, xrate: 0, nextSum: 2000 }; renderStats(); }
 const nf = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 });
 function fmtB(n) { return n < 1024 ? `${Math.round(n)} B` : n < 1048576 ? `${nf.format(n / 1024)} KB` : `${nf.format(n / 1048576)} MB`; }
 function onEaData(b, via) {
   const st = S.st;
-  if (!st) return;
-  if (!st.t0) { st.t0 = performance.now(); setStep('data', 'ok'); status(`¡Llegan datos por ${via}!`, 'ok'); }
-  st.bytes += b.length; st.xfers++;
-  st.sizes.set(b.length, (st.sizes.get(b.length) || 0) + 1);
-  if (st.xfers <= 4) log('ea', `Transferencia ${st.xfers} por ${via}: ${b.length} B`, b.slice(0, 256));
-  if (S.capLen < S.cap.length) { const n = Math.min(b.length, S.cap.length - S.capLen); S.cap.set(b.subarray(0, n), S.capLen); S.capLen += n; }
+  if (st) {
+    if (!st.t0) st.t0 = performance.now();
+    st.bytes += b.length; st.xfers++;
+    st.sizes.set(b.length, (st.sizes.get(b.length) || 0) + 1);
+    if (S.capLen < S.cap.length) { const n = Math.min(b.length, S.cap.length - S.capLen); S.cap.set(b.subarray(0, n), S.capLen); S.capLen += n; }
+  }
+  if (via === 'canal nativo') demux(b);
+  else log('ea', `Datos por el enlace iAP2 (${b.length} B)`, b.slice(0, 64));
 }
 function renderStats() {
   const st = S.st;
@@ -1118,30 +1409,17 @@ function renderStats() {
   $('#sx').textContent = st.xfers.toLocaleString('es-ES'); $('#sc').textContent = fmtB(S.capLen);
   const top = [...st.sizes.entries()].sort((a, b) => b[1] - a[1]).slice(0, 4);
   $('#ssz').textContent = top.length ? top.map(([s, c]) => `${s.toLocaleString('es-ES')} B ×${c}`).join(' · ') : '—';
-  const fr = 256 * 192 * 2, hit = top.find(([s]) => s >= fr && s <= fr + 8192);
-  $('#shint').textContent = hit ? `Las transferencias de ${hit[0].toLocaleString('es-ES')} B encajan con un cuadro de 256×192 a 16 bit (${fr.toLocaleString('es-ES')} B) más ${hit[0] - fr} B de cabecera.` : '';
-  if (st.t0 && now - st.t0 >= st.nextSum) {
-    log('ea', `Resumen: ${fmtB(st.rate)}/s · ${nf.format(st.xrate)} transferencias/s · total ${fmtB(st.bytes)} · tamaños ${$('#ssz').textContent}`);
+  if (C.on && st.t0 && now - st.t0 >= st.nextSum) {
+    log('ea', `Resumen: ${fmtB(st.rate)}/s · ${nf.format(C.fps)} cuadros/s · ${C.frames} cuadros · ${C.partial} incompletos`);
     st.nextSum = st.nextSum < 10000 ? st.nextSum * 2.5 : st.nextSum + 30000;
   }
 }
 setInterval(() => { if (S.st && (S.eaOpen || S.st.bytes)) renderStats(); }, 500);
 
-// ---------- visor ----------
-const LUT = (() => {
-  const stops = [[0, [0, 0, 10]], [0.18, [40, 8, 110]], [0.38, [140, 20, 140]], [0.58, [222, 64, 46]], [0.78, [249, 160, 26]], [1, [255, 250, 225]]];
-  const lut = new Uint8Array(768);
-  for (let i = 0; i < 256; i++) {
-    const t = i / 255; let k = 0;
-    while (k < stops.length - 2 && t > stops[k + 1][0]) k++;
-    const [t0, c0] = stops[k], [t1, c1] = stops[k + 1], u = (t - t0) / (t1 - t0);
-    for (let j = 0; j < 3; j++) lut[i * 3 + j] = Math.round(c0[j] + (c1[j] - c0[j]) * u);
-  }
-  return lut;
-})();
+// ---------- visor de bytes en bruto ----------
 const int = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(+v || 0)));
 function geom() { const W = int($('#vw').value, 4, 4096), H = int($('#vh').value, 1, 4096), f = $('#vf').value, bpp = f === 'u8' ? 1 : 2; return { W, H, f, bpp, need: W * H * bpp }; }
-function drawFrame() {
+function drawRaw() {
   const { W, H, f, bpp, need } = geom();
   let off = int($('#vo').value, 0, 1e9);
   if (S.capLen < need) { $('#vinfo').textContent = `Para un cuadro hacen falta ${fmtB(need)} capturados; hay ${fmtB(S.capLen)}.`; return; }
@@ -1161,24 +1439,31 @@ function drawFrame() {
   }
   ctx.putImageData(img, 0, 0);
   const r = $('#vr'); r.step = bpp; r.max = Math.max(0, S.capLen - need); r.value = off;
-  $('#vinfo').textContent = `Bytes ${off.toLocaleString('es-ES')}–${(off + need - 1).toLocaleString('es-ES')} de ${S.capLen.toLocaleString('es-ES')} · valores ${lo}–${hi} (percentiles 1–99)`;
+  $('#vinfo').textContent = `Bytes ${off.toLocaleString('es-ES')}–${(off + need - 1).toLocaleString('es-ES')} de ${S.capLen.toLocaleString('es-ES')} · valores ${lo}–${hi}`;
 }
-function shift(d) { $('#vo').value = Math.max(0, int($('#vo').value, 0, 1e9) + d); drawFrame(); }
+function shift(d) { $('#vo').value = Math.max(0, int($('#vo').value, 0, 1e9) + d); drawRaw(); }
 
 // ---------- eventos ----------
+const guard = (fn) => async () => { busy(true); try { await fn(); } catch (e) { failActive(); status(e.message, 'err'); log('err', e.message); } finally { busy(false); } };
 $('#bAuto').addEventListener('click', runAuto);
 $('#bRetry').addEventListener('click', retry);
 $('#bClose').addEventListener('click', () => disconnect(false));
-$('#eal').addEventListener('click', (e) => { const b = e.target.closest('[data-ea]'); if (b && S.eaList) openEA(S.eaList[+b.dataset.ea]); });
-$('#bStopEA').addEventListener('click', async () => { busy(true); await closeEA(false); busy(false); status('Sesión EA cerrada.'); });
-$('#bEaSend').addEventListener('click', sendEA);
-$('#vDraw').addEventListener('click', drawFrame);
+$('#eal').addEventListener('click', (e) => { const b = e.target.closest('[data-ea]'); if (b && S.eaList) guard(() => openChannel(S.eaList[+b.dataset.ea]))(); });
+$('#bStopEA').addEventListener('click', guard(async () => { await closeChannel(false); status('Canal de datos cerrado.'); }));
+$('#cStart').addEventListener('click', guard(() => camStart('min')));
+$('#cRegs').addEventListener('click', guard(() => camStart('regs')));
+$('#cFull').addEventListener('click', guard(() => camStart('full')));
+$('#cStop').addEventListener('click', guard(() => camStop(false)));
+$('#cShut').addEventListener('click', guard(async () => { await shutterCal(); toast('Obturador calibrado'); }));
+$('#cQuery').addEventListener('click', guard(camQuery));
+$('#bEaSend').addEventListener('click', guard(async () => { const b = I.parseHex($('#eaHex').value); if (b.length) { const r = await cmd(b); toast(r ? statusText(r.status) : 'Sin respuesta'); } }));
+$('#vDraw').addEventListener('click', drawRaw);
 $('#vPrev').addEventListener('click', () => shift(-geom().need));
 $('#vNext').addEventListener('click', () => shift(geom().need));
 $('#vM1').addEventListener('click', () => shift(-1));
 $('#vP1').addEventListener('click', () => shift(1));
-$('#vr').addEventListener('input', (e) => { $('#vo').value = e.target.value; drawFrame(); });
-for (const id of ['#vw', '#vh', '#vf', '#vo']) $(id).addEventListener('change', drawFrame);
+$('#vr').addEventListener('input', (e) => { $('#vo').value = e.target.value; drawRaw(); });
+for (const id of ['#vw', '#vh', '#vf', '#vo']) $(id).addEventListener('change', drawRaw);
 $('#bCapShare').addEventListener('click', () => {
   if (!S.capLen) return toast('Aún no hay nada capturado');
   shareOrDownload('tc01c-captura.bin', S.cap.slice(0, S.capLen), 'application/octet-stream');
@@ -1189,13 +1474,11 @@ $('#bLogCopy').addEventListener('click', async () => { try { await navigator.cli
 $('#bLogClear').addEventListener('click', () => { S.logs = []; scheduleLog(); });
 $('#logf').addEventListener('change', scheduleLog);
 $('#hideAck').addEventListener('change', scheduleLog);
-
-const guard = (fn) => async () => { busy(true); try { await fn(); } catch (e) { failActive(); status(e.message, 'err'); log('err', e.message); } finally { busy(false); } };
 $('#mDet').addEventListener('click', guard(() => S.host.sendDetect()));
 $('#mSyn').addEventListener('click', guard(() => S.host.forceSyn()));
 $('#mAuth').addEventListener('click', guard(() => S.host.authenticate()));
 $('#mId').addEventListener('click', guard(() => S.host.identify()));
-$('#mReset').addEventListener('click', guard(async () => { await closeEA(true); S.host.reset(); resetSteps('link'); status('Estado del enlace reiniciado (el USB sigue abierto).'); }));
+$('#mReset').addEventListener('click', guard(async () => { await closeChannel(true); S.host.reset(); resetSteps('link'); status('Estado del enlace reiniciado (el USB sigue abierto).'); }));
 $('#mMsgSend').addEventListener('click', guard(async () => { const m = I.parseMessageSpec($('#mMsg').value); await S.host.sendControl(m.id, m.params); }));
 $('#mRawSend').addEventListener('click', guard(async () => {
   const b = I.parseHex($('#mRaw').value);
@@ -1204,11 +1487,17 @@ $('#mRawSend').addEventListener('click', guard(async () => {
   if (r.status !== 'ok') throw new Error('transferOut ' + r.status);
 }));
 
-$('#oAll').checked = !!settings.showAll; $('#oCh').value = settings.challenge; $('#oWait').value = settings.wait; $('#oNat').value = settings.native;
+$('#oAll').checked = !!settings.showAll; $('#oCh').value = settings.challenge; $('#oWait').value = settings.wait;
+$('#oGain').value = settings.gain; $('#oOff').value = settings.off;
+$('#oRot').checked = !!settings.rot; $('#oMir').checked = !!settings.mirror; $('#oAutoShut').checked = !!settings.autoShut;
 $('#oAll').addEventListener('change', (e) => { settings.showAll = e.target.checked; save(); });
 $('#oCh').addEventListener('change', (e) => { settings.challenge = e.target.value; save(); if (S.host) Object.assign(S.host.settings, hostSettings()); });
 $('#oWait').addEventListener('change', (e) => { settings.wait = int(e.target.value, 200, 10000); e.target.value = settings.wait; save(); });
-$('#oNat').addEventListener('change', (e) => { settings.native = e.target.value; save(); });
+$('#oGain').addEventListener('change', (e) => { const v = parseFloat(e.target.value); if (v > 0) { settings.gain = v; save(); } else e.target.value = settings.gain; });
+$('#oOff').addEventListener('change', (e) => { const v = parseFloat(e.target.value); if (isFinite(v)) { settings.off = v; save(); } else e.target.value = settings.off; });
+$('#oRot').addEventListener('change', (e) => { settings.rot = e.target.checked; save(); });
+$('#oMir').addEventListener('change', (e) => { settings.mirror = e.target.checked; save(); });
+$('#oAutoShut').addEventListener('change', (e) => { settings.autoShut = e.target.checked; save(); if (C.on) scheduleAutoShutter(); });
 
 // ---------- arranque ----------
 if (!('usb' in navigator)) {
@@ -1218,10 +1507,10 @@ if (!('usb' in navigator)) {
   $('#banner').innerHTML = '<div class="banner">WebUSB solo funciona en páginas servidas por <b>https://</b>. Súbela a GitHub Pages o similar.</div>';
 } else {
   navigator.usb.addEventListener('disconnect', (e) => { if (e.device === S.dev) disconnect(true); });
-  navigator.usb.addEventListener('connect', (e) => { if (e.device.vendorId === VID && !S.dev) status('Cámara enchufada. Pulsa «Conectar y presentarse».'); });
+  navigator.usb.addEventListener('connect', (e) => { if (e.device.vendorId === VID && !S.dev) status('Cámara enchufada. Pulsa «Conectar y ver imagen».'); });
 }
 refresh();
-log('info', 'Página lista. ' + (navigator.userAgent.match(/Chrome\/[\d.]+/) || [''])[0]);
+log('info', 'Página lista (v2). ' + (navigator.userAgent.match(/Chrome\/[\d.]+/) || [''])[0]);
 }
 </script>
 </body>
